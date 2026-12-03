@@ -1,5 +1,7 @@
 # strata-stats
 
+> **Live dashboard:** **[https://knopkem.github.io/strata-stats/](https://knopkem.github.io/strata-stats/)**
+
 Community GPU benchmarks and German used-market value for [Strata](https://github.com/Niko1221/Strata).
 
 **Unofficial.** Not affiliated with the Strata project or with HWIndex.
