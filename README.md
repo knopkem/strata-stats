@@ -197,7 +197,11 @@ The LLM returns strict JSON. Every measurement must include a verbatim source qu
 
 No secrets are required. The commit triggers `.github/workflows/deploy.yml`, which builds the SvelteKit site and deploys it to GitHub Pages.
 
-Change the cron to daily if you want fresher prices. The site always shows the HWIndex source date.
+Change the cron to daily if you want fresher prices. The site always shows the HWIndex source date. To run it manually:
+
+```sh
+gh workflow run prices.yml --repo knopkem/strata-stats
+```
 
 ### Benchmarks (local Mac)
 
@@ -207,7 +211,30 @@ The benchmark side needs the local LLM, so it runs on your machine:
 ./scripts/update-benchmarks.sh
 ```
 
-A launchd template is at `scripts/de.strata-stats.benchmarks.plist`. Replace the placeholder path and load it into `~/Library/LaunchAgents/`.
+The script pulls `main`, fetches recent benchmark issues, extracts only missing issues, rebuilds the registry and site data, and pushes a `data(benchmarks)` commit if anything changed. If the LLM endpoint is down, extraction is skipped and the deterministic docs pipeline still runs.
+
+A launchd template is at `scripts/de.strata-stats.benchmarks.plist`. It runs weekly on Monday at 06:15 local time. Install it without editing the tracked template:
+
+```sh
+sed "s|/Users/YOUR_USER/projects/strata-stats|$PWD|" \
+  scripts/de.strata-stats.benchmarks.plist \
+  > ~/Library/LaunchAgents/de.strata-stats.benchmarks.plist
+
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/de.strata-stats.benchmarks.plist 2>/dev/null || true
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/de.strata-stats.benchmarks.plist
+
+# Run once now to test
+launchctl kickstart -k gui/$(id -u)/de.strata-stats.benchmarks
+tail -f /tmp/strata-stats-benchmarks.log
+```
+
+The local model endpoint in `.env` must be reachable when the job runs. macOS may delay a missed run until the machine wakes. If you prefer cron:
+
+```cron
+15 6 * * 1 cd /path/to/strata-stats && ./scripts/update-benchmarks.sh >>/tmp/strata-stats-benchmarks.log 2>&1
+```
+
+Weekly is a sensible cadence: by default `extract` only processes new benchmark-titled issues, so each run is incremental. Use `uv run strata-stats extract --dry-run` to see the remaining queue.
 
 The script does not touch `data/prices`; the CI job does not touch `data/benchmarks`. Separate paths keep the two update streams from fighting.
 

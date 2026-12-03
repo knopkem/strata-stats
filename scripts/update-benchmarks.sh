@@ -11,7 +11,10 @@ git pull --rebase --autostash origin main
 
 uv run strata-stats github --limit 100
 if [[ -n "${OPENAI_BASE_URL:-}" ]]; then
-  uv run strata-stats extract
+  # A missing local model must not block the deterministic docs/price pipeline.
+  if ! uv run strata-stats extract; then
+    echo "LLM extraction failed; continuing with deterministic benchmark updates." >&2
+  fi
 else
   echo "OPENAI_BASE_URL is not set; skipping LLM extraction (deterministic issue parsing only)."
 fi
