@@ -1,0 +1,10 @@
+# Manual corrections applied after automatic GPU-name normalization.
+# Keys are normalized GPU keys (for example rtx-4090-24g). Values override the
+# generated registry entry. Keep this file small and explicit.
+gpus:
+  arc-pro-b60-24g:
+    hwindex_id: arc-b60
+    # HWIndex has no sales for this card yet, so it will not appear in value charts.
+    price_eligible: true
+  rx-6800m-12g:
+    price_eligible: false

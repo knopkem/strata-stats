@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template launchd job for a weekly local benchmark update.
+  Replace /Users/YOUR_USER/projects/strata-stats and load with:
+    cp scripts/de.strata-stats.benchmarks.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/de.strata-stats.benchmarks.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>de.strata-stats.benchmarks</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd /Users/YOUR_USER/projects/strata-stats &amp;&amp; ./scripts/update-benchmarks.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>1</integer>
+    <key>Hour</key>
+    <integer>6</integer>
+    <key>Minute</key>
+    <integer>15</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/strata-stats-benchmarks.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/strata-stats-benchmarks.err.log</string>
+  <key>RunAtLoad</key>
+  <false/>
+</dict>
+</plist>

@@ -1,0 +1,30 @@
+repo: Niko1221/Strata
+branch: main
+benchmark_paths:
+  - docs/bench-results
+
+aggregation:
+  half_life_days: 90
+  tier_weights:
+    standard: 1.0
+    community: 0.8
+    ad_hoc: 0.6
+    unverified: 0.3
+  combo:
+    prefill: 0.6
+    decode: 0.4
+  min_reports: 1
+  outlier_ratio: 1.6
+
+prices:
+  source: hwindex
+  url: https://hwindex.de/daten/preise.json
+  currency: EUR
+  marketplace: ebay_de
+  window_days: 30
+  min_sales: 3
+  history_dir: data/prices/history
+
+site:
+  title: Strata GPU Stats
+  subtitle: Community benchmarks and German used-market value for Strata

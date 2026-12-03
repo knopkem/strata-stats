@@ -1,0 +1,253 @@
+# strata-stats
+
+Community GPU benchmarks and German used-market value for [Strata](https://github.com/Niko1221/Strata).
+
+**Unofficial.** Not affiliated with the Strata project or with HWIndex.
+
+The site answers three questions with one static GitHub Pages deployment:
+
+1. **How fast is this GPU under Strata?** Decode, prefill, TTFT, and a combined index.
+2. **What does it cost on the German used market?** Median of completed eBay.de sales, not asking prices.
+3. **What is the best performance per euro?** Price/performance tables, a Pareto frontier, and a budget filter.
+
+## Current scope
+
+- **Benchmarks:** public Strata reports from `docs/bench-results`, plus the GitHub issue crawler and local LLM extractor.
+- **Configuration-level:** results are grouped by GPU, model, weights source, quant, context, memory residency, and system RAM class. There is no headline median across quants or across VRAM/RAM regimes.
+- **Prices:** Germany only, via [HWIndex](https://hwindex.de). HWIndex derives medians from completed eBay.de sales over a trailing 30-day window, with a separate Sofortkauf/BIN median. The BIN median is used when it has at least three sales; otherwise the all-sale-types median is used.
+- **No eBay API key, no Kleinanzeigen scraping, no US marketplace yet.** This is deliberate: Germany has a clean, citable sold-price source and the price charts can refresh entirely in CI.
+
+## What is in the box
+
+```text
+src/strata_stats/        Python pipeline
+  benchmark/docs.py      deterministic parser for docs/bench-results
+  benchmark/github.py    issue crawler and cache
+  benchmark/llm.py       OpenAI-compatible local LLM extraction
+  benchmark/registry.py  GPU normalization, canonical keys, HWIndex matching
+  benchmark/gpu_merge.py optional local-LLM duplicate adjudication
+  benchmark/aggregate.py weighted medians, percentiles, site export
+  prices/hwindex.py      HWIndex fetch, matching, price snapshots
+  cli.py                 strata-stats command
+web/                     SvelteKit + ECharts static site
+data/                    committed normalized data and price snapshots
+config/gpus.yml          generated GPU registry
+config/gpu_overrides.yml manual corrections
+config/gpu_merges.yml    confirmed GPU aliases (optional, generated)
+.github/workflows/       CI, weekly HWIndex refresh, Pages deploy
+scripts/                 local benchmark update + launchd template
+```
+
+## Quick start
+
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22+, pnpm.
+
+```sh
+uv sync --extra dev
+cd web && pnpm install && cd ..
+
+# Parse the structured community reports and build the GPU registry
+uv run strata-stats benchmarks
+uv run strata-stats registry
+
+# Fetch the current HWIndex snapshot (public JSON; no key)
+uv run strata-stats prices
+
+# Write web/static/data/*.json
+uv run strata-stats export
+
+# Preview
+cd web && pnpm dev
+```
+
+The committed data means you can also just run `cd web && pnpm dev` without fetching anything first.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `uv run strata-stats benchmarks --force` | Re-fetch and parse `docs/bench-results` (community + standard folders). |
+| `uv run strata-stats registry` | Rebuild `config/gpus.yml` from observations and HWIndex matches. |
+| `uv run strata-stats registry --check` | Exit non-zero when unresolved duplicate-looking GPUs remain. |
+| `uv run strata-stats registry --llm` | Ask the local LLM to confirm remaining duplicate candidates and persist merges. |
+| `uv run strata-stats prices` | Fetch HWIndex, select BIN/all-sales medians, write latest + history. |
+| `uv run strata-stats export` | Aggregate and write `web/static/data/{gpus,benchmarks,prices,meta}.json`. |
+| `uv run strata-stats github --limit 100` | Cache recent benchmark issues. |
+| `uv run strata-stats github --all --force` | Full initial issue crawl. Needs `GITHUB_TOKEN` for comments and rate limits. |
+| `uv run strata-stats extract` | Run local LLM extraction over cached issues. Needs `OPENAI_BASE_URL`. |
+| `uv run strata-stats all` | Benchmarks + registry + prices + export. |
+
+## Benchmark aggregation
+
+A GPU is not the unit. The unit is a **configuration**:
+
+```text
+GPU set + VRAM
+model + weights source + quant
+context
+memory residency
+system RAM class
+```
+
+Reports are grouped by that key. A group gets a recency-weighted median with tier weights and robust outlier removal. The default view is **Qwen3.8 Flash · all cards · valid configs**: every card is projected to the IQ3_S-class expert footprint, with VRAM-resident and RAM-resident series shown separately. Low-RAM and oversized configurations are available under “All classes”.
+
+Cards that cannot appear in that default slice are still listed in the **Cards** directory with their reports, price, configurations, and a status such as `multi-GPU only`, `Other class`, or `Flash · non-valid`. A HWIndex price alone does not create a benchmark row; the card still needs a chartable single-GPU configuration.
+
+Repeated measurements for the same metric and context are combined with their median; the source row keeps the minimum, maximum, and sample count so noisy probes remain visible. A decode-only probe is flagged and excluded from configuration aggregation when it is at least 1.6× faster than the median of complete same-GPU, model, quant, residency, RAM, and engine-version reports on the same context case, or when the report notes identify a vision-encoder or microbenchmark probe. Flagged reports stay in the Reports tab with an outlier badge.
+
+The **Class** selector exposes **Qwen3.8 Flash**, **Coder**, **Gyro-S**, and **Gyro-M**. Swift is an ISTA-DASLab fine-tune that behaves like Flash and is merged into it. Coder, Gyro-S, and Gyro-M are pruned low-memory editions with one quantization each, so they are shown as measured class views rather than normalized into Flash.
+
+ISTA-DASLab and Unsloth weights share the Flash all-cards view. At the same expert footprint their performance is treated as comparable; Unsloth quants are larger because they preserve more precision, so they land at larger sizes instead of forming a separate performance regime.
+
+### GPU identity and consolidation
+
+Every report is reduced to a canonical GPU model plus a **per-card** VRAM size. The registry merges:
+
+- board-partner and vendor prefixes (`AMD Radeon AI PRO R9700`, `ASUS TURBO Radeon AI PRO R9700`, and `Radeon AI PRO R9700`);
+- marketing prefixes (`GeForce`, `Radeon`) and case differences;
+- total VRAM from multi-GPU reports (a `2x RTX 2080 Ti 11GB` report storing `22GB` becomes `11GB` per card);
+- heterogeneous systems, which are kept as reports but excluded from single-GPU configuration charts.
+
+Genuine variants stay separate: VRAM size, `Ti`/`Super`/`XT`/`XTX`/`GRE`, Ada/Blackwell, Pro, laptop/mobile, and modded capacities such as `RTX 4090 48GB` or `RTX 2080 Ti 22GB`.
+
+The default registry build is deterministic. If a future spelling still produces a near-duplicate, `registry --check` reports it. `registry --llm` sends only those candidate pairs to the local model, caches each decision, and writes confirmed aliases to `config/gpu_merges.yml`; the next build applies them automatically. `config/gpu_overrides.yml` remains the manual escape hatch for names, HWIndex links, and price eligibility.
+
+### Residency classes
+
+| Class | Meaning |
+|---|---|
+| `resident` | model + KV + expert cache fit in VRAM; decode is GPU-bound |
+| `ram_resident` | documented expert footprint fits in system RAM with headroom; valid, system-level |
+| `low_ram` | fits RAM+VRAM but some experts may be read from disk; slower and variable |
+| `oversized` | does not fit RAM+VRAM; experts must stream from SSD; not a full-speed result |
+| `unknown` | insufficient model/RAM/VRAM data |
+
+The fit check uses the model sizes and headroom published in Strata's [MODELS.md](https://github.com/Niko1221/Strata/blob/main/docs/MODELS.md) and [QUANTS.md](https://github.com/Niko1221/Strata/blob/main/docs/QUANTS.md). For example, ISTA-DASLab IQ3_S has a 54.8 GB payload and ~50 GB of experts; with the documented ~10 GB headroom it fits in 64 GB RAM. Unsloth UD-IQ3_XXS has ~46.8 GB of experts and 16 GB headroom, so it also fits 64 GB; UD-IQ4_XS needs ~72 GB and is low-RAM on 64 GB, while UD-Q4_K_XL is oversized.
+
+A 16 GB card running Qwen3.8-Flash-Next can be perfectly valid in a 64 GB system: it is **RAM resident**, system-level, and limited by RAM/CPU rather than the GPU. Only the `oversized` case (model larger than RAM+VRAM) must stream experts from SSD. The n-gram/PLE table can be memory-mapped by design and is not counted as expert spill.
+
+Residency is inferred from the model-size table, VRAM/RAM capacity, and explicit report wording. It is a classification, not a measurement; the evidence string is stored with every observation.
+
+The combo index is a percentile score computed **only inside a group with at least two comparable configurations**:
+
+```text
+0.6 × percentile(prefill) + 0.4 × percentile(decode)
+```
+
+A single configuration gets raw decode/prefill but no relative combo. The **All cards** view normalizes each card to the IQ3_S-class expert footprint (50 GB): exact IQ3_S measurements are used unchanged; measurements around the reference are log-linearly interpolated; for single-sided measurements, decode is projected with the class-wide median speed-versus-size slope and prefill keeps its measured value. Estimated points are marked `est.` and list their source quants.
+
+The price/performance value is:
+
+```text
+value = selected metric / (GPU sold price / 1000)
+```
+
+Hover a best-value row or open a GPU detail to see the decode, prefill, combo, GPU price, and the exact division used. Outlier reports are excluded from these values.
+
+This is cross-quant normalization, not cross-class or cross-residency interpolation. Model classes, residency classes, and RAM classes stay separate. Switching to a specific quant shows measured-only data; Coder, Gyro-S, and Gyro-M have one quant each. Context interpolation remains limited to measured short/decode and 4K/16K prefill cases.
+
+## Price method
+
+HWIndex publishes `https://hwindex.de/daten/preise.json` with fields including:
+
+- `median_sofortkauf_30_tage` — completed Buy-It-Now sales;
+- `median_alle_wege_30_tage` — all completed sale types;
+- sample counts, p25/p75, 7-vs-30-day trend, and a data-quality label.
+
+The pipeline selects BIN if `verkaeufe_sofortkauf_30_tage >= 3`, otherwise all sales if that sample is large enough. Cards with fewer than three sales get no price. The site shows the source date, sample size, quartiles, quality label, and a link to the HWIndex product page.
+
+**These are sold medians, not active asking prices.** They are still estimates: eBay.de only, 30-day smoothing, seller-declared condition, and no verification of mining history or warranty. Mobile/integrated cards usually have no standalone used price.
+
+Citation: `Quelle: HWIndex (https://hwindex.de), Stand YYYY-MM-DD.`
+
+## Local LLM extraction
+
+The deterministic parser handles standard results and most community READMEs. Freeform issues need the local model. The pipeline is provider-agnostic and speaks the OpenAI-compatible API:
+
+```sh
+cp .env.example .env
+# edit OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL, GITHUB_TOKEN
+# .env is loaded automatically; real environment variables take precedence.
+
+uv run strata-stats github --all --force   # only if the issue cache is missing
+uv run strata-stats extract --dry-run      # list candidates, no endpoint calls
+uv run strata-stats extract --limit 5      # smoke-test the endpoint and parser
+uv run strata-stats extract                # fill missing benchmark issues
+uv run strata-stats benchmarks
+uv run strata-stats registry
+uv run strata-stats export
+```
+
+By default `extract` considers cached benchmark-titled issues that do not already have a deterministic observation. This avoids replacing good standard parses with LLM output. Use `--all` to re-extract issues that are already parsed, `--any-issue` to include non-benchmark titles, and `--force` to ignore cached LLM responses.
+
+The LLM returns strict JSON. Every measurement must include a verbatim source quote, and the pipeline drops values that cannot be grounded in the source text. The initial full backfill can take hours on a local GPU; it caches by content hash and is resumable by re-running `extract`.
+
+## Automation
+
+### Prices (GitHub Actions)
+
+`.github/workflows/prices.yml` runs weekly on Monday at 04:17 UTC and can be triggered manually. It:
+
+1. fetches the public HWIndex JSON;
+2. writes `data/prices/latest.json` and a dated history snapshot;
+3. runs the export;
+4. commits only when the price data actually changed.
+
+No secrets are required. The commit triggers `.github/workflows/deploy.yml`, which builds the SvelteKit site and deploys it to GitHub Pages.
+
+Change the cron to daily if you want fresher prices. The site always shows the HWIndex source date.
+
+### Benchmarks (local Mac)
+
+The benchmark side needs the local LLM, so it runs on your machine:
+
+```sh
+./scripts/update-benchmarks.sh
+```
+
+A launchd template is at `scripts/de.strata-stats.benchmarks.plist`. Replace the placeholder path and load it into `~/Library/LaunchAgents/`.
+
+The script does not touch `data/prices`; the CI job does not touch `data/benchmarks`. Separate paths keep the two update streams from fighting.
+
+### GitHub Pages setup
+
+The build workflow always compiles the site and uploads a downloadable `site-build` artifact. Publishing to Pages is gated so a private repository without Pages support does not fail the run.
+
+1. Create the repository and push `main`.
+2. **Public repository:** Pages is enabled automatically by `actions/configure-pages` and deployed on each push.
+3. **Private repository:** GitHub Pages requires a plan that supports private Pages. Once Pages is enabled, add a repository variable `ENABLE_PAGES=true` under **Settings → Secrets and variables → Actions → Variables**. You can also run the workflow manually and check **Deploy to GitHub Pages**.
+4. If Pages is unavailable, download the `site-build` artifact from the workflow run and preview it locally; the Python/Web CI jobs stay green.
+5. The deploy workflow uses `BASE_PATH=/<repo-name>`, which is correct for `https://<user>.github.io/<repo>/`.
+6. For a custom domain or a user/organization page, set `BASE_PATH` to an empty string in `.github/workflows/deploy.yml`.
+
+If `main` is protected, allow the GitHub Actions bot to push the price snapshot, or change the workflow to open a pull request instead.
+
+## Data sources and licenses
+
+- **Benchmarks:** [Niko1221/Strata](https://github.com/Niko1221/Strata), MIT repository; report text belongs to its authors. The site links every measurement to its source report.
+- **Prices:** [HWIndex](https://hwindex.de), independent price index built from completed eBay.de sales. The pipeline stores derived snapshots and links to the HWIndex product pages; it does not redistribute the full raw dataset.
+- **Code:** MIT.
+
+Related work: [brenoperucchi/strata-bench](https://github.com/brenoperucchi/strata-bench) is an independent structured benchmark runner/dashboard with fixed prompts and a health view. This project focuses on mining the existing community reports and joining them with market prices.
+
+## Development
+
+```sh
+uv run pytest
+uv run ruff check src tests
+cd web && pnpm check && pnpm build
+```
+
+The site is prerendered with `ssr = false` and loads JSON at runtime. Data lives in `web/static/data/`; the pipeline writes it from the committed `data/` sources.
+
+## Limitations
+
+- Benchmarks are self-reported and not controlled lab tests.
+- Residency is inferred; a report can be misclassified when its wording is ambiguous.
+- Freeform issue reports and custom README tables still need the local LLM extraction pass.
+- The combo index is relative, not a physical throughput.
+- Prices are eBay.de sold medians; they are not a quote and do not cover Kleinanzeigen or US markets.
+- Multi-GPU systems are kept out of single-GPU medians.
+- HWIndex coverage and mapping are imperfect; cards without enough sales are shown without a price.
+- LLM extraction is only a fallback for unstructured issue text, and low-confidence output should be reviewed.
+- Outlier detection is heuristic; a decode-only probe with no complete same-engine peer cannot be checked automatically.

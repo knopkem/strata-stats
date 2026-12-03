@@ -1,0 +1,70 @@
+name: Build site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to GitHub Pages (requires Pages to be enabled)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - name: Build static site
+        run: pnpm build
+        working-directory: web
+        env:
+          # Project page: https://<user>.github.io/<repo>/
+          # For a custom domain or a user page, set BASE_PATH to an empty string.
+          BASE_PATH: /${{ github.event.repository.name }}
+      - name: Upload downloadable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-build
+          path: web/build
+          retention-days: 7
+      - name: Configure GitHub Pages
+        if: ${{ vars.ENABLE_PAGES == 'true' || github.event.repository.visibility == 'public' || (github.event_name == 'workflow_dispatch' && inputs.deploy) }}
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload Pages artifact
+        if: ${{ vars.ENABLE_PAGES == 'true' || github.event.repository.visibility == 'public' || (github.event_name == 'workflow_dispatch' && inputs.deploy) }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/build
+
+  deploy:
+    needs: build
+    if: ${{ vars.ENABLE_PAGES == 'true' || github.event.repository.visibility == 'public' || (github.event_name == 'workflow_dispatch' && inputs.deploy) }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

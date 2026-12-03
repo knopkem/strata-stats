@@ -1,0 +1,101 @@
+from strata_stats.benchmark.llm import LlmMeasurement, LlmReport, _observation_from_report
+
+
+def issue() -> dict:
+    return {"number": 1, "html_url": "https://example.test/1", "title": "test"}
+
+
+def report(*measurements: LlmMeasurement) -> LlmReport:
+    return LlmReport(
+        gpu_name="Radeon RX 6600M",
+        model="Inkling-2-Mini-SQ-15",
+        quant="SQ-15",
+        measurements=list(measurements),
+    )
+
+
+def measurement(**kwargs) -> LlmMeasurement:
+    return LlmMeasurement(source_quote="measured value", **kwargs)
+
+
+def test_custom_case_maps_from_prompt_tokens() -> None:
+    observation = _observation_from_report(
+        issue(),
+        report(measurement(metric="decode_tps", value=13.898, case="custom", prompt_tokens=136)),
+        0,
+    )
+    assert observation is not None
+    assert observation.measurements["decode_short"].value == 13.898
+
+
+def test_custom_decode_without_prompt_defaults_to_short() -> None:
+    observation = _observation_from_report(
+        issue(),
+        report(
+            measurement(
+                metric="decode_tps",
+                value=13.29,
+                case="custom",
+                output_tokens=128,
+            )
+        ),
+        0,
+    )
+    assert observation is not None
+    assert observation.measurements["decode_short"].value == 13.29
+
+
+def test_custom_case_is_kept_when_it_cannot_be_mapped() -> None:
+    observation = _observation_from_report(
+        issue(),
+        report(measurement(metric="prefill_tps", value=641.27, case="custom")),
+        0,
+    )
+    assert observation is not None
+    assert observation.measurements["prefill_custom"].value == 641.27
+
+
+def test_mixed_gpu_report_is_not_attributed_to_one_card() -> None:
+    mixed = LlmReport(
+        gpu_name="RTX 3070 + RTX 3070 Ti",
+        gpu_count=2,
+        vram_gb=16,
+        measurements=[measurement(metric="decode_tps", value=42.0, case="short")],
+    )
+    observation = _observation_from_report(issue(), mixed, 0)
+    assert observation is not None
+    assert observation.gpu_key is None
+    assert observation.gpu_base_key is None
+    assert observation.gpu_count == 2
+
+
+def test_multi_gpu_vram_total_becomes_per_card() -> None:
+    report = LlmReport(
+        gpu_name="RTX 2080 Ti 11GB",
+        gpu_count=2,
+        vram_gb=22,
+        measurements=[measurement(metric="decode_tps", value=30.0, case="short")],
+    )
+    observation = _observation_from_report(issue(), report, 0)
+    assert observation is not None
+    assert observation.gpu_key == "rtx-2080-ti-11g"
+    assert observation.vram_gb == 11
+
+
+def test_repeated_measurements_use_median_and_lower_confidence() -> None:
+    report = LlmReport(
+        gpu_name="Radeon RX 6600M",
+        confidence=0.8,
+        measurements=[
+            measurement(metric="decode_tps", value=105.0, case="short"),
+            measurement(metric="decode_tps", value=177.1, case="short"),
+        ],
+    )
+    observation = _observation_from_report(issue(), report, 0)
+    assert observation is not None
+    combined = observation.measurements["decode_short"]
+    assert combined.value == 141.05
+    assert combined.minimum == 105.0
+    assert combined.maximum == 177.1
+    assert combined.n == 2
+    assert observation.confidence == 0.7

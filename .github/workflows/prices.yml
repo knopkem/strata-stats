@@ -1,0 +1,42 @@
+name: Update HWIndex prices
+
+on:
+  schedule:
+    # Weekly, Monday 04:17 UTC. HWIndex updates daily; change to daily if wanted.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hwindex-prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - name: Refresh HWIndex snapshot
+        run: uv run strata-stats prices
+
+      - name: Commit only real price changes
+        run: |
+          if git diff --quiet -- data/prices; then
+            echo "No price change; nothing to commit."
+            exit 0
+          fi
+          uv run strata-stats export
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/prices web/static/data
+          git commit -m "data(prices): HWIndex $(date -u +%F)"
+          git pull --rebase origin main
+          git push

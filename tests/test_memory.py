@@ -1,0 +1,132 @@
+from strata_stats.memory import (
+    classify_residency,
+    extract_hardware,
+    model_group,
+    normalize_quant,
+    ram_bucket,
+    weights_source,
+)
+
+
+def test_extract_hardware() -> None:
+    info = extract_hardware("CPU: AMD Ryzen 7 5700X\nRAM: 64 GB DDR4-3200")
+    assert info.cpu == "AMD Ryzen 7 5700X"
+    assert info.ram_gb == 64
+    assert info.ram_type == "DDR4"
+    assert info.ram_speed_mts == 3200
+
+
+def test_extract_ram_before_label() -> None:
+    info = extract_hardware("Ryzen 9 9950X3D, 92 GB RAM, Pop!_OS")
+    assert info.ram_gb == 96
+
+
+def test_extract_ram_from_mib() -> None:
+    info = extract_hardware("RAM: 46,464 MiB installed")
+    assert info.ram_gb == 48
+
+
+def test_ram_bucket() -> None:
+    assert ram_bucket(32) == "32GB"
+    assert ram_bucket(64) == "64GB"
+    assert ram_bucket(121) == "128GB"
+    assert ram_bucket(None) == "unknown"
+
+
+def test_normalize_quant() -> None:
+    assert normalize_quant("Unsloth UD-Q4_K_XL") == "UD-Q4_K_XL"
+    assert normalize_quant("iq3_s") == "IQ3_S"
+    assert normalize_quant(None) == "unknown"
+
+
+def test_swift_is_grouped_with_flash() -> None:
+    assert model_group("swift-qwen3.8") == "qwen3.8-flash-next"
+    assert model_group("qwen3.8-flash-next") == "qwen3.8-flash-next"
+
+
+def test_unsloth_quants_are_a_separate_weights_source() -> None:
+    assert weights_source("qwen3.8-flash-next", "UD-IQ3_XXS") == "unsloth"
+    assert weights_source("qwen3.8-flash-next", "UD-Q4_K_XL") == "unsloth"
+    assert weights_source("qwen3.8-flash-next", "IQ3_S") == "ista"
+    assert weights_source("swift-qwen3.8", "IQ3_S") == "ista"
+    assert weights_source("gyro-s-qwen3.8", "TQ1_0") == "gyro"
+    assert weights_source("gyro-m-qwen3.8", "TQ2_0") == "gyro"
+
+
+def test_6800xt_64gb_iq3_s_is_ram_resident() -> None:
+    residency, evidence = classify_residency(
+        "",
+        quant="IQ3_S",
+        model="qwen3.8-flash-next",
+        vram_total_gb=16,
+        ram_gb=64,
+        category="discrete",
+        model_size_gb=None,
+    )
+    assert residency == "ram_resident"
+    assert "50.0 GB experts" in evidence
+
+
+def test_6800xt_64gb_unsloth_iq3_xxs_is_ram_resident() -> None:
+    residency, _ = classify_residency(
+        "",
+        quant="UD-IQ3_XXS",
+        model="qwen3.8-flash-next",
+        vram_total_gb=16,
+        ram_gb=64,
+        category="discrete",
+        model_size_gb=None,
+    )
+    assert residency == "ram_resident"
+
+
+def test_6800xt_64gb_unsloth_iq4_is_low_ram() -> None:
+    residency, _ = classify_residency(
+        "",
+        quant="UD-IQ4_XS",
+        model="qwen3.8-flash-next",
+        vram_total_gb=16,
+        ram_gb=64,
+        category="discrete",
+        model_size_gb=None,
+    )
+    assert residency == "low_ram"
+
+
+def test_6800xt_64gb_unsloth_q4_is_oversized() -> None:
+    residency, _ = classify_residency(
+        "",
+        quant="UD-Q4_K_XL",
+        model="qwen3.8-flash-next",
+        vram_total_gb=16,
+        ram_gb=64,
+        category="discrete",
+        model_size_gb=None,
+    )
+    assert residency == "oversized"
+
+
+def test_classify_large_card_resident() -> None:
+    residency, _ = classify_residency(
+        "",
+        quant="IQ3_S",
+        model="qwen3.8-flash-next",
+        vram_total_gb=96,
+        ram_gb=128,
+        category="discrete",
+        model_size_gb=None,
+    )
+    assert residency == "resident"
+
+
+def test_classify_explicit_resident_wording() -> None:
+    residency, _ = classify_residency(
+        "all experts are resident in VRAM",
+        quant="IQ2_XS",
+        model="qwen3.8-flash-next",
+        vram_total_gb=48,
+        ram_gb=128,
+        category="discrete",
+        model_size_gb=None,
+    )
+    assert residency == "resident"
