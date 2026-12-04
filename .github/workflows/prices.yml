@@ -2,8 +2,9 @@ name: Update HWIndex prices
 
 on:
   schedule:
-    # Weekly, Monday 04:17 UTC. HWIndex updates daily; change to daily if wanted.
-    - cron: "17 4 * * 1"
+    # Daily, 04:17 UTC. Runs that land on an unchanged HWIndex source date are
+    # no-ops, so this stays quiet on days without new data.
+    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:

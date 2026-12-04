@@ -46,6 +46,10 @@ TIER_WEIGHTS = {
     "ad_hoc": 0.6,
     "unverified": 0.3,
 }
+# Every price snapshot is embedded in the static site payload, so daily
+# snapshots are capped: the most recent ones stay daily and older ones are
+# reduced to one per ISO week.
+PRICE_HISTORY_DAILY_POINTS = 120
 SECONDARY_PROBE_RE = re.compile(
     r"\b(vision encoder|vision a/b|microbenchmark|synthetic (?:probe|benchmark))\b",
     re.I,
@@ -702,6 +706,42 @@ def _add_config_combos(gpus: list[dict[str, Any]], settings: Settings) -> None:
             config["combo_n"] = len(usable)
 
 
+def _price_history_week(value: Any) -> tuple[int, int] | None:
+    try:
+        parsed = date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    iso = parsed.isocalendar()
+    return (iso.year, iso.week)
+
+
+def _downsample_price_history(
+    snapshots: list[dict[str, Any]], daily_points: int = PRICE_HISTORY_DAILY_POINTS
+) -> list[dict[str, Any]]:
+    """Keep recent snapshots daily and older ones one per ISO week.
+
+    The entire history is written into the static site payload, so shipping a
+    daily history unfiltered would grow ``prices.json`` without bound.
+    """
+    if len(snapshots) <= daily_points:
+        return snapshots
+    older, recent = snapshots[:-daily_points], snapshots[-daily_points:]
+    downsampled: list[dict[str, Any]] = []
+    positions: dict[tuple[int, int], int] = {}
+    for snapshot in older:
+        bucket = _price_history_week(snapshot.get("source_date"))
+        if bucket is None:
+            # Keep snapshots with unparseable dates instead of merging them.
+            downsampled.append(snapshot)
+        elif bucket in positions:
+            # Later snapshot in the same week wins, preserving chronological order.
+            downsampled[positions[bucket]] = snapshot
+        else:
+            positions[bucket] = len(downsampled)
+            downsampled.append(snapshot)
+    return downsampled + recent
+
+
 def build_site_data(settings: Settings) -> dict[str, Any]:
     observations = canonicalize_observations(load_observations(), load_gpu_merges())
     observations = flag_outliers(observations, settings)
@@ -832,6 +872,7 @@ def build_site_data(settings: Settings) -> dict[str, Any]:
                     },
                 }
             )
+        history = _downsample_price_history(history)
 
     configs_flat = [config for gpu in gpus for config in gpu["configs"]]
     normalized_flat = [config for gpu in gpus for config in gpu.get("normalized_configs") or []]

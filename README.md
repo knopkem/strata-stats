@@ -36,7 +36,7 @@ data/                    committed normalized data and price snapshots
 config/gpus.yml          generated GPU registry
 config/gpu_overrides.yml manual corrections
 config/gpu_merges.yml    confirmed GPU aliases (optional, generated)
-.github/workflows/       CI, weekly HWIndex refresh, Pages deploy
+.github/workflows/       CI, daily HWIndex refresh, Pages deploy
 scripts/                 local benchmark update + launchd template
 ```
 
@@ -190,16 +190,18 @@ The LLM returns strict JSON. Every measurement must include a verbatim source qu
 
 ### Prices (GitHub Actions)
 
-`.github/workflows/prices.yml` runs weekly on Monday at 04:17 UTC and can be triggered manually. It:
+`.github/workflows/prices.yml` runs daily at 04:17 UTC and can be triggered manually. It:
 
 1. fetches the public HWIndex JSON;
 2. writes `data/prices/latest.json` and a dated history snapshot;
 3. runs the export;
 4. commits only when the price data actually changed.
 
+HWIndex publishes a new source date roughly daily. When the fetched `Stand` date and the derived prices are unchanged, the job exits without a commit, so flat days cost a single request and nothing else. The site history keeps the most recent 120 snapshots daily and downsamples older ones to one per week, which keeps `prices.json` bounded.
+
 No secrets are required. The commit triggers `.github/workflows/deploy.yml`, which builds the SvelteKit site and deploys it to GitHub Pages.
 
-Change the cron to daily if you want fresher prices. The site always shows the HWIndex source date. To run it manually:
+The site always shows the HWIndex source date. To run it manually:
 
 ```sh
 gh workflow run prices.yml --repo knopkem/strata-stats

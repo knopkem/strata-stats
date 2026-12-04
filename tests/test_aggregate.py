@@ -1,8 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from strata_stats.benchmark.aggregate import (
     REFERENCE_EXPERT_GB,
     _build_configs,
+    _downsample_price_history,
     _metric_points,
     _normalized_configs,
     _quant_slopes,
@@ -446,3 +447,36 @@ def test_value_falls_back_to_sold_median() -> None:
     assert value is not None
     assert value["price_eur"] == 760.0
     assert value["price_basis"] == "median"
+
+
+def _price_snapshots(days: int) -> list[dict[str, str]]:
+    start = date(2026, 1, 1)
+    return [
+        {"source_date": (start + timedelta(days=offset)).isoformat()} for offset in range(days)
+    ]
+
+
+def test_downsample_price_history_is_a_noop_within_limit() -> None:
+    snapshots = _price_snapshots(10)
+    assert _downsample_price_history(snapshots, daily_points=10) == snapshots
+
+
+def test_downsample_price_history_keeps_recent_daily_and_older_weekly() -> None:
+    snapshots = _price_snapshots(130)
+    result = _downsample_price_history(snapshots, daily_points=120)
+
+    assert result[-120:] == snapshots[-120:]
+    older = snapshots[:-120]
+    last_per_week: dict[tuple[int, int], str] = {}
+    for snapshot in older:
+        parsed = date.fromisoformat(snapshot["source_date"])
+        iso = parsed.isocalendar()
+        last_per_week[(iso.year, iso.week)] = snapshot["source_date"]
+    assert [snapshot["source_date"] for snapshot in result[:-120]] == list(last_per_week.values())
+
+
+def test_downsample_price_history_keeps_unparseable_dates() -> None:
+    snapshots = [{"source_date": "unknown"}, *_price_snapshots(10)]
+    result = _downsample_price_history(snapshots, daily_points=5)
+    assert result[0] == {"source_date": "unknown"}
+    assert result[-5:] == snapshots[-5:]

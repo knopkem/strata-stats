@@ -2453,7 +2453,7 @@
       {#if priceHistoryOption(selectedGpu)}
         <Chart option={priceHistoryOption(selectedGpu)} height="220px" label={`${selectedGpu.name} price history`} />
       {:else}
-        <div class="note">Price history builds as weekly snapshots accumulate.</div>
+        <div class="note">Price history builds as daily snapshots accumulate.</div>
       {/if}
     </div>
 
