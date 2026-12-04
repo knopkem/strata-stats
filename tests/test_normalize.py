@@ -9,6 +9,21 @@ from strata_stats.normalize import (
 )
 
 
+def test_gpu_count_ignores_pcie_lanes_and_cpu_counts() -> None:
+    assert normalize_gpu("Arc Pro B65: Strata v0.1.40.2 on PCIe Gen4 x16").count == 1
+    assert normalize_gpu("RTX 4090 + dual Xeon E5-2699 v3").count == 1
+    assert normalize_gpu("Arc Pro B70 (x16) + B60 (x8) layer split").count == 1
+    assert normalize_gpu("2x decode speedup on one RTX 3090").count == 1
+
+
+def test_gpu_count_reads_real_multipliers() -> None:
+    assert normalize_gpu("2x RTX 3090").count == 2
+    assert normalize_gpu("2× RTX 3060 12 GB").count == 2
+    assert normalize_gpu("dual RTX 3060 12GB").count == 2
+    assert normalize_gpu("two 4060 Ti cards").count == 2
+    assert normalize_gpu("4x RTX 4090").count == 4
+
+
 def test_parse_range_median_and_bracket() -> None:
     result = parse_range("179.4 [161.3–184.8]")
     assert result is not None

@@ -428,12 +428,43 @@ def _explicit_vram(text: str) -> bool:
     )
 
 
+GPU_COUNT_MARKER = (
+    r"(?:AMD|NVIDIA|INTEL|GEFORCE|RADEON|RTX|GTX|RX\d*|ARC|TESLA|QUADRO|INSTINCT|"
+    r"MI\d{2,3}|[ABPV]\d{2,4}|GPU|CARDS?)"
+)
+NUMBER_WORDS = {
+    "dual": 2,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+}
+
+
 def _count(text: str) -> int:
-    match = re.search(r"(?<!\d)(\d{1,2})\s*[x×]\s*", text, re.I)
+    """Count GPUs without mistaking PCIe lanes, speedups, or CPUs for cards.
+
+    Examples that must stay at one: "PCIe Gen4 x16", "dual Xeon",
+    "2x decode", "Arc Pro B70 (x16) + B60 (x8)".
+    """
+    match = re.search(
+        rf"(?<!\d)(\d{{1,2}})\s*[x×]\s*-?\s*(?={GPU_COUNT_MARKER}\b)",
+        text,
+        re.I,
+    )
     if match:
         return max(1, int(match.group(1)))
-    if re.search(r"\b(dual|two)\b", text, re.I):
-        return 2
+    words = "|".join(NUMBER_WORDS)
+    match = re.search(
+        rf"\b({words})\b[- ]?(?:\d{{3,4}}\b|{GPU_COUNT_MARKER}\b)",
+        text,
+        re.I,
+    )
+    if match:
+        return NUMBER_WORDS[match.group(1).lower()]
     return 1
 
 

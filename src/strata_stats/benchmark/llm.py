@@ -352,11 +352,12 @@ def _observation_from_report(issue: dict, report: LlmReport, index: int) -> Obse
         )
     if not any(key.startswith(("decode_", "prefill_")) for key in measurements):
         return None
-    count = max(1, report.gpu_count or identity.count)
     title = str(issue.get("title") or "")
     body = str(issue.get("body") or "")
     name_cores = distinct_gpu_cores(report.gpu_name)
     title_cores = distinct_gpu_cores(title)
+    title_count = normalize_gpu(title).count if len(title_cores) == 1 else 1
+    count = max(1, report.gpu_count or 1, identity.count, title_count)
     mixed = len(name_cores) > 1 or (count > 1 and len(title_cores) > 1)
     vram = None if mixed else per_card_vram(identity, report.vram_gb, count, f"{title}\n{body}")
     gpu_names = (

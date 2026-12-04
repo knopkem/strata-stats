@@ -474,14 +474,20 @@ def _normalized_configs(
         projection_weights = weight_sources[0] if len(weight_sources) == 1 else "mixed"
         _, decode_points = _metric_points(group, "decode")
         _, prefill_points = _metric_points(group, "prefill")
-        if not decode_points or not prefill_points:
+        if not decode_points and not prefill_points:
             continue
-        decode, decode_estimated, decode_sources = _project_metric(
-            decode_points, "decode", projection_weights, slopes
-        )
-        prefill, prefill_estimated, prefill_sources = _project_metric(
-            prefill_points, "prefill", projection_weights, slopes
-        )
+        decode = prefill = None
+        decode_estimated = prefill_estimated = False
+        decode_sources: list[str] = []
+        prefill_sources: list[str] = []
+        if decode_points:
+            decode, decode_estimated, decode_sources = _project_metric(
+                decode_points, "decode", projection_weights, slopes
+            )
+        if prefill_points:
+            prefill, prefill_estimated, prefill_sources = _project_metric(
+                prefill_points, "prefill", projection_weights, slopes
+            )
         used = {id(point["config"]): point["config"] for point in [*decode_points, *prefill_points]}
         ram_values = [config["ram_gb"] for config in used.values() if config.get("ram_gb")]
         latest = max(
@@ -497,7 +503,10 @@ def _normalized_configs(
             }
         )
         weights = used_weights[0] if len(used_weights) == 1 else "mixed"
-        case_key = f"decode_{decode['case']}|prefill_{prefill['case']}"
+        case_key = (
+            f"decode_{decode['case'] if decode else 'none'}|"
+            f"prefill_{prefill['case'] if prefill else 'none'}"
+        )
         normalized.append(
             {
                 "key": (f"{model}|normalized|{REFERENCE_QUANT}|{residency}|{bucket}|{case_key}"),

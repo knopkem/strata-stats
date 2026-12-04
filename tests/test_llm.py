@@ -125,6 +125,38 @@ def test_multi_gpu_vram_total_becomes_per_card() -> None:
     assert observation.vram_gb == 11
 
 
+def test_title_multiplier_overrides_llm_single_gpu_count() -> None:
+    multi = {
+        "number": 43,
+        "html_url": "https://example.test/issues/43",
+        "title": "2x RTX 4090 (TRX40, layer split)",
+        "body": "",
+    }
+    observation = _observation_from_report(
+        multi,
+        report(measurement(metric="decode_tps", value=42.0, case="short")),
+        0,
+    )
+    assert observation is not None
+    assert observation.gpu_count == 2
+
+
+def test_title_speedup_is_not_a_gpu_count() -> None:
+    single = {
+        "number": 44,
+        "html_url": "https://example.test/issues/44",
+        "title": "2x decode speedup on one Radeon RX 6600M",
+        "body": "",
+    }
+    observation = _observation_from_report(
+        single,
+        report(measurement(metric="decode_tps", value=42.0, case="short")),
+        0,
+    )
+    assert observation is not None
+    assert observation.gpu_count == 1
+
+
 def test_pull_request_report_uses_pr_identity() -> None:
     pr = {
         "number": 42,

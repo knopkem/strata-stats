@@ -39,6 +39,11 @@ def test_normalize_quant() -> None:
     assert normalize_quant("Unsloth UD-Q4_K_XL") == "UD-Q4_K_XL"
     assert normalize_quant("iq3_s") == "IQ3_S"
     assert normalize_quant(None) == "unknown"
+    assert normalize_quant("IQ3-XXS") == "IQ3_XXS"
+    assert normalize_quant("IQ3_S (GSQ-RCO)") == "IQ3_S"
+    assert normalize_quant("GSQ-RCO IQ3_S") == "IQ3_S"
+    assert normalize_quant("UD-IQ4_XS-v31") == "UD-IQ4_XS"
+    assert normalize_quant("UNKNOWN") == "unknown"
 
 
 def test_swift_is_grouped_with_flash() -> None:
@@ -77,6 +82,22 @@ def test_enrich_infers_missing_quant_from_model_or_title() -> None:
     assert enriched.residency == "ram_resident"
 
 
+def test_enrich_prefers_unsloth_quant_from_model_name() -> None:
+    observation = Observation(
+        id="issue-5",
+        source="issue",
+        source_url="https://example.test/issues/5",
+        title="RTX 3090 with Unsloth",
+        model="Qwen3.8-Flash-Next Unsloth UD-IQ4_XS v31",
+        quant="IQ4_XS",
+        ram_gb=128,
+        vram_gb=24,
+        gpu_name="RTX 3090 24GB",
+    )
+    enriched = enrich_observation(observation, full_text="Qwen3.8-Flash-Next UD-IQ4_XS")
+    assert enriched.quant == "UD-IQ4_XS"
+
+
 def test_enrich_moves_quant_out_of_model_field() -> None:
     observation = Observation(
         id="pr-2",
@@ -91,6 +112,24 @@ def test_enrich_moves_quant_out_of_model_field() -> None:
     enriched = enrich_observation(observation, full_text="RX 6800 XT UD-IQ3_XXS")
     assert enriched.quant == "UD-IQ3_XXS"
     assert enriched.residency == "low_ram"
+
+
+def test_enrich_replaces_non_model_text_with_inferred_family() -> None:
+    observation = Observation(
+        id="pr-6",
+        source="pull_request",
+        source_url="https://example.test/pull/6",
+        title="RX 7900 XTX benchmark",
+        model="# [benchmark] rx 7900 xtx: engine 0.1.59",
+        ram_gb=64,
+        vram_gb=24,
+        gpu_name="RX 7900 XTX 24GB",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text="RX 7900 XTX benchmark with Qwen3.8-Flash-Next IQ3_S",
+    )
+    assert model_group(enriched.model) == "qwen3.8-flash-next"
 
 
 def test_enrich_infers_model_and_uses_llm_ram_fallback() -> None:

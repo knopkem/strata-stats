@@ -133,6 +133,24 @@ def test_projects_single_sided_measurement_with_global_slope() -> None:
     assert item["prefill"]["median"] == 800
 
 
+def test_normalizes_one_sided_decode_or_prefill() -> None:
+    decode_only = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 1000)
+    decode_only["prefill"] = None
+    normalized = _normalized_configs([decode_only], {})
+    assert len(normalized) == 1
+    assert normalized[0]["decode"]["median"] == 90
+    assert normalized[0]["prefill"] is None
+    assert normalized[0]["case_key"] == "decode_short|prefill_none"
+
+    prefill_only = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 1000)
+    prefill_only["decode"] = None
+    normalized = _normalized_configs([prefill_only], {})
+    assert len(normalized) == 1
+    assert normalized[0]["decode"] is None
+    assert normalized[0]["prefill"]["median"] == 1000
+    assert normalized[0]["case_key"] == "decode_none|prefill_4k"
+
+
 def test_quant_slopes_are_keyed_by_weights_source() -> None:
     slopes = _quant_slopes(
         [

@@ -15,6 +15,19 @@ Residency = Literal[
     "unknown",
 ]
 
+KNOWN_MODEL_FAMILIES = {
+    "qwen3.8-flash-next",
+    "swift-qwen3.8",
+    "gyro-m-qwen3.8",
+    "gyro-s-qwen3.8",
+    "gyro-qwen3.8",
+    "coder-qwen3.8",
+    "deepseek",
+    "ornith",
+    "inkling",
+    "hy4",
+}
+
 
 # Sizes are from Strata's docs/MODELS.md, QUANTS.md and Unsloth's model card.
 # "experts" is the resident expert footprint; "resident" is the model payload
@@ -242,9 +255,13 @@ def normalize_quant(value: str | None) -> str:
         return "unknown"
     text = value.upper().strip()
     text = re.sub(r"^UNSLOTH\s+", "", text)
+    text = re.sub(r"^GSQ[- ]RCO\s+", "", text)
+    text = re.sub(r"\s*\(\s*GSQ[- ]RCO\s*\)\s*$", "", text)
+    text = re.sub(r"^IQ(\d)-", r"IQ\1_", text)
+    text = re.sub(r"[-_]V3\.?1$", "", text)
     text = text.replace(" ", "_")
     text = re.sub(r"_+", "_", text)
-    return text or "unknown"
+    return "unknown" if text == "UNKNOWN" else text or "unknown"
 
 
 def quant_bits(quant: str | None) -> float | None:
@@ -393,12 +410,21 @@ def enrich_observation(
     info = hardware or extract_hardware(hardware_text or text)
     model = observation.model
     quant = normalize_quant(observation.quant)
-    if quant == "unknown":
+    quant_repaired = False
+    model_quant = normalize_quant(parse_quant(model))
+    if model_quant != "unknown" and ("UNSLOTH" in (model or "").upper() or "UD-" in model_quant):
+        # Unsloth reports often shorten UD-IQ4_XS to IQ4_XS in the quant field.
+        if quant != model_quant:
+            quant = model_quant
+            quant_repaired = True
+    elif quant == "unknown":
         # LLM extraction sometimes leaves quant empty or puts it in `model`.
-        quant = normalize_quant(parse_quant(model) or parse_quant(full_text))
-    if model_family(model) == "unknown":
+        quant = model_quant if model_quant != "unknown" else normalize_quant(parse_quant(full_text))
+        quant_repaired = quant != "unknown"
+    model_known = model_family(model) in KNOWN_MODEL_FAMILIES
+    if not model_known:
         inferred_model = model_family(text)
-        if inferred_model != "unknown":
+        if inferred_model in KNOWN_MODEL_FAMILIES:
             model = inferred_model
     ram_gb = info.ram_gb if info.ram_gb is not None else observation.ram_gb
     model_size = estimate_model_size_gb(
@@ -430,8 +456,8 @@ def enrich_observation(
     }
     # Only repair missing model/quant fields; preserve the report's original
     # wording when it is already usable.
-    if model_family(observation.model) == "unknown" and model:
+    if not model_known and model:
         update["model"] = model
-    if normalize_quant(observation.quant) == "unknown" and quant != "unknown":
+    if quant_repaired:
         update["quant"] = quant
     return observation.model_copy(update=update)
