@@ -485,6 +485,10 @@ def _normalized_configs(
         weight_sources = sorted({str(config.get("weights") or "other") for config in group})
         projection_weights = weight_sources[0] if len(weight_sources) == 1 else "mixed"
         _, decode_points = _metric_points(group, "decode", REFERENCE_DECODE_CASE)
+        if not decode_points:
+            # Keep cards that only have another decode context visible, but
+            # they stay out of the canonical short/4K comparison chart.
+            _, decode_points = _metric_points(group, "decode")
         _, prefill_points = _metric_points(group, "prefill", REFERENCE_PREFILL_CASE)
         if not decode_points and not prefill_points:
             continue

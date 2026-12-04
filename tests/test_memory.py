@@ -156,6 +156,47 @@ def test_enrich_upgrades_short_iq4_alias_to_unsloth_pack() -> None:
     assert enriched.quant == "UD-IQ4_XS"
 
 
+def test_enrich_uses_model_quant_when_model_is_only_a_quant() -> None:
+    observation = Observation(
+        id="pr-11",
+        source="pull_request",
+        source_url="https://example.test/pull/11",
+        title="two-quant benchmark",
+        model="IQ3_S",
+        quant="UD-IQ3_XXS",
+        ram_gb=61,
+        vram_gb=16,
+        gpu_name="RX 6800 XT 16GB",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text="Two quants: UD-IQ3_XXS and IQ3_S on the same RX 6800 XT.",
+    )
+    assert enriched.quant == "IQ3_S"
+
+
+def test_enrich_does_not_apply_first_ud_quant_to_all_rows() -> None:
+    observation = Observation(
+        id="pr-10",
+        source="pull_request",
+        source_url="https://example.test/pull/10",
+        title="UD-IQ3_XXS + IQ3_S benchmark",
+        model="IQ3_S",
+        quant="IQ3_S",
+        ram_gb=61,
+        vram_gb=16,
+        gpu_name="RX 6800 XT 16GB",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text=(
+            "Two quants: UD-IQ3_XXS and IQ3_S on the same RX 6800 XT. "
+            "Unsloth publishes no UD-IQ3_S."
+        ),
+    )
+    assert enriched.quant == "IQ3_S"
+
+
 def test_enrich_identifies_coder_iq1_m_pack() -> None:
     observation = Observation(
         id="issue-9",

@@ -161,6 +161,14 @@ def test_normalized_configs_require_canonical_context_cases() -> None:
     assert normalized[0]["case_key"] == "decode_short|prefill_none"
 
 
+def test_normalized_configs_keep_other_decode_cases_visible() -> None:
+    other_case = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 3540, decode_case="8k")
+    normalized = _normalized_configs([other_case], {})
+    assert len(normalized) == 1
+    assert normalized[0]["decode"]["case"] == "8k"
+    assert normalized[0]["prefill"]["case"] == "4k"
+
+
 def test_normalized_configs_ignore_non_qwen_models() -> None:
     other = config("Q4_K_M", REFERENCE_EXPERT_GB, 90, 3540)
     other["model"] = "ornith"

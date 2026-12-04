@@ -707,7 +707,9 @@
   });
 
   $: chartEntries = filteredEntries.filter(
-    (entry) => entry.config.decode && entry.config.prefill
+    (entry) =>
+      entry.config.decode?.case === 'short' &&
+      entry.config.prefill?.case === '4k'
   );
   $: pricedEntries = filteredEntries.filter(
     (entry) =>
@@ -1808,8 +1810,14 @@
                   <td><span class="tag" style={`border-color:${residencyColor(entry.config.residency)}55;color:${residencyColor(entry.config.residency)}`}>{residencyLabel(entry.config.residency)}</span></td>
                   <td class="small">{entry.config.ram_bucket ?? '—'}</td>
                   <td class="num">{entry.gpu.vram_gb ? `${entry.gpu.vram_gb} GB` : '—'}</td>
-                  <td class="num">{entry.config.decode ? speed(entry.config.decode.median) : '—'}</td>
-                  <td class="num">{entry.config.prefill ? speed(entry.config.prefill.median) : '—'}</td>
+                  <td class="num">
+                    {entry.config.decode ? speed(entry.config.decode.median) : '—'}
+                    {#if entry.config.decode}<span class="muted small"> · {caseLabel(entry.config.decode.case)}</span>{/if}
+                  </td>
+                  <td class="num">
+                    {entry.config.prefill ? speed(entry.config.prefill.median) : '—'}
+                    {#if entry.config.prefill}<span class="muted small"> · {caseLabel(entry.config.prefill.case)}</span>{/if}
+                  </td>
                   <td class="num">{comboValue(entry) != null ? num.format(comboValue(entry)!) : '—'}</td>
                   <td class="num">{entry.gpu.price ? price(entry.gpu.price.median) : '—'}</td>
                   <td class="num value-hint" title={valueExplanation(entry, valueMetric)}>{valuePer1000(entry, valueMetric) != null ? num.format(valuePer1000(entry, valueMetric)!) : '—'}</td>
@@ -1968,8 +1976,14 @@
                   <td class="small">{entry.config.ram_bucket ?? '—'}</td>
                   <td class="num">{price(entry.gpu.price?.median)}</td>
                   <td class="num muted">{entry.gpu.price?.n ?? '—'}</td>
-                  <td class="num">{entry.config.decode ? speed(entry.config.decode.median) : '—'}</td>
-                  <td class="num">{entry.config.prefill ? speed(entry.config.prefill.median) : '—'}</td>
+                  <td class="num">
+                    {entry.config.decode ? speed(entry.config.decode.median) : '—'}
+                    {#if entry.config.decode}<span class="muted small"> · {caseLabel(entry.config.decode.case)}</span>{/if}
+                  </td>
+                  <td class="num">
+                    {entry.config.prefill ? speed(entry.config.prefill.median) : '—'}
+                    {#if entry.config.prefill}<span class="muted small"> · {caseLabel(entry.config.prefill.case)}</span>{/if}
+                  </td>
                   <td class="num">{comboValue(entry) != null ? num.format(comboValue(entry)!) : '—'}</td>
                   <td class="num value-hint" title={valueExplanation(entry, valueMetric)}>{valuePer1000(entry, valueMetric) != null ? num.format(valuePer1000(entry, valueMetric)!) : '—'}</td>
                 </tr>

@@ -429,8 +429,11 @@ def enrich_observation(
     model_repaired = False
     model_quant = normalize_quant(parse_quant(model))
     text_quant = normalize_quant(parse_quant(full_text))
-    text_upper = full_text.upper()
-    if model_quant != "unknown" and ("UNSLOTH" in (model or "").upper() or "UD-" in model_quant):
+    if model_quant != "unknown" and (
+        "UNSLOTH" in (model or "").upper()
+        or "UD-" in model_quant
+        or (model or "").strip().upper() == model_quant
+    ):
         # Unsloth reports often shorten UD-IQ4_XS to IQ4_XS in the quant field.
         if quant != model_quant:
             quant = model_quant
@@ -439,16 +442,10 @@ def enrich_observation(
         # LLM extraction sometimes leaves quant empty or puts it in `model`.
         quant = model_quant if model_quant != "unknown" else text_quant
         quant_repaired = quant != "unknown"
-    if text_quant.startswith("UD-") and ("UNSLOTH" in text_upper or "UD-" in text_upper):
-        # The report names the Unsloth file but the extractor kept a short alias.
-        if quant != text_quant and not quant.startswith("UD-"):
-            quant = text_quant
-            quant_repaired = True
-    if quant != "unknown" and not quant.startswith("UD-"):
-        ud_match = re.search(rf"\bUD[-_ ]?{re.escape(quant)}\b", full_text, re.I)
-        if ud_match:
-            quant = f"UD-{quant}"
-            quant_repaired = True
+    if quant == "IQ4_XS" and re.search(r"\bUNSLOTH\b", full_text, re.I):
+        # IQ4_XS is the Unsloth UD-IQ4_XS pack in these reports.
+        quant = "UD-IQ4_XS"
+        quant_repaired = True
     if text_quant in {"NVFP4", "NVFP4-QAD"} and quant in {"Q4_0", "Q8_0", "INT8", "K8V4", "FP16"}:
         # KV-cache quants such as q4_0 were mistaken for the model quant.
         quant = text_quant
