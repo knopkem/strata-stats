@@ -151,6 +151,17 @@ def test_normalizes_one_sided_decode_or_prefill() -> None:
     assert normalized[0]["case_key"] == "decode_none|prefill_4k"
 
 
+def test_exact_reference_quant_beats_other_quants_in_same_group() -> None:
+    target = config("IQ3_S", REFERENCE_EXPERT_GB, 86.8, 1683)
+    higher = config("UD-Q5_K_XL", 92, 16.2, 226)
+    normalized = _normalized_configs([target, higher], {})
+    assert len(normalized) == 1
+    assert normalized[0]["decode"]["median"] == 86.8
+    assert normalized[0]["prefill"]["median"] == 1683
+    assert normalized[0]["estimated"] is False
+    assert normalized[0]["source_quants"] == ["IQ3_S"]
+
+
 def test_normalized_configs_require_canonical_context_cases() -> None:
     mixed = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 3540)
     mixed["prefill"] = {**mixed["prefill"], "case": "16k"}

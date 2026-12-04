@@ -1579,7 +1579,7 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Fastest GPUs</h2>
-              <p class="panel-sub">Ranked by a raw speed index: <code>prefill^0.6 × decode^0.4</code>, using <strong>short decode and 4K prefill</strong> only, scaled so the fastest card in this slice is 100. This uses no cross-group combo percentiles and never mixes 4K with 16K prefill. Estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
+              <p class="panel-sub">Ranked by a raw speed index: <code>prefill^0.6 × decode^0.4</code>, using <strong>short decode and 4K prefill</strong> only, scaled so the fastest card in this slice is 100. This uses no cross-group combo percentiles and never mixes 4K with 16K prefill. The default valid slice excludes low-RAM and oversized runs; select All classes to include them. Estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
             </div>
             <span class="badge accent">60% prefill / 40% decode</span>
           </div>

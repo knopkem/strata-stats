@@ -20,6 +20,15 @@ def test_extract_hardware() -> None:
     assert info.ram_speed_mts == 3200
 
 
+def test_extract_ram_multiplier() -> None:
+    info = extract_hardware("Ryzen 9 9950X3D, RAM: 2 × 32 GB DDR5 at 6400 MT/s (XMP)")
+    assert info.ram_gb == 64
+    info = extract_hardware("2x32GB DDR5-6000")
+    assert info.ram_gb == 64
+    info = extract_hardware("RAM: 4 × 16 GiB DDR4")
+    assert info.ram_gb == 64
+
+
 def test_extract_ram_before_label() -> None:
     info = extract_hardware("Ryzen 9 9950X3D, 92 GB RAM, Pop!_OS")
     assert info.ram_gb == 96

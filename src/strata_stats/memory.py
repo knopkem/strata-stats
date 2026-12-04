@@ -174,10 +174,17 @@ def extract_hardware(text: str) -> HardwareInfo:
         if not match:
             continue
         tail = line[match.end() :]
-        gb_match = re.search(r"(\d{1,4}(?:[.,]\d+)?)\s*(?:GB|GiB)\b", tail, re.I)
+        gb_match = re.search(
+            r"(?:(\d{1,2})\s*[x×]\s*)?(\d{1,4}(?:[.,]\d+)?)\s*(?:GB|GiB)\b",
+            tail,
+            re.I,
+        )
         if gb_match:
             try:
-                ram_gb = int(round(float(gb_match.group(1).replace(",", "."))))
+                multiplier = int(gb_match.group(1) or 1)
+                ram_gb = int(
+                    round(float(gb_match.group(2).replace(",", ".")) * multiplier)
+                )
             except ValueError:
                 ram_gb = None
             break
@@ -201,10 +208,17 @@ def extract_hardware(text: str) -> HardwareInfo:
                 break
     if ram_gb is None:
         for line in text.splitlines():
-            match = re.search(r"(\d{1,4}(?:[.,]\d+)?)\s*(?:GB|GiB)\s*RAM\b", line, re.I)
+            match = re.search(
+                r"(?:(\d{1,2})\s*[x×]\s*)?(\d{1,4}(?:[.,]\d+)?)\s*(?:GB|GiB)\s*RAM\b",
+                line,
+                re.I,
+            )
             if match:
                 try:
-                    ram_gb = int(round(float(match.group(1).replace(",", "."))))
+                    multiplier = int(match.group(1) or 1)
+                    ram_gb = int(
+                        round(float(match.group(2).replace(",", ".")) * multiplier)
+                    )
                 except ValueError:
                     ram_gb = None
                 break
@@ -212,10 +226,15 @@ def extract_hardware(text: str) -> HardwareInfo:
         for line in text.splitlines():
             if re.search(r"\bVRAM\b", line, re.I):
                 continue
-            match = re.search(r"(\d{2,4})\s*GB\s*(?:DDR|LPDDR)", line, re.I)
+            match = re.search(
+                r"(?:(\d{1,2})\s*[x×]\s*)?(\d{2,4})\s*GB\s*(?:DDR|LPDDR)",
+                line,
+                re.I,
+            )
             if match:
                 try:
-                    ram_gb = int(match.group(1))
+                    multiplier = int(match.group(1) or 1)
+                    ram_gb = int(match.group(2)) * multiplier
                 except ValueError:
                     ram_gb = None
                 break
