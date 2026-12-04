@@ -136,7 +136,7 @@ The combo index is a percentile score computed **only inside a group with at lea
 0.6 × percentile(prefill) + 0.4 × percentile(decode)
 ```
 
-A single configuration gets raw decode/prefill but no relative combo. The **All cards** view normalizes each card to the IQ3_S-class expert footprint (50 GB): exact IQ3_S measurements are used unchanged; measurements around the reference are log-linearly interpolated; for single-sided measurements, decode is projected with the class-wide median speed-versus-size slope and prefill keeps its measured value. Estimated points are marked `est.` and list their source quants.
+A single configuration gets raw decode/prefill but no relative combo. The **Fastest GPUs** list is separate from the combo index: it ranks configurations that have both metrics by a raw speed index, `prefill^0.6 × decode^0.4`, normalized so the fastest card in the current slice is 100. This avoids comparing within-group combo percentiles across different residency or RAM groups. The **All cards** view normalizes each card to the IQ3_S-class expert footprint (50 GB): exact IQ3_S measurements are used unchanged; measurements around the reference are log-linearly interpolated; for single-sided measurements, decode is projected with the class-wide median speed-versus-size slope and prefill keeps its measured value. Estimated points are marked `est.` and list their source quants.
 
 The price/performance value is:
 

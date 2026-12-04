@@ -251,6 +251,19 @@
     return entry.config.combo?.score ?? null;
   }
 
+  function rawSpeed(entry: Entry): number | null {
+    const decode = entry.config.decode?.median;
+    const prefill = entry.config.prefill?.median;
+    if (decode == null || prefill == null || decode <= 0 || prefill <= 0) return null;
+    return Math.pow(prefill, 0.6) * Math.pow(decode, 0.4);
+  }
+
+  function speedIndexValue(entry: Entry): number | null {
+    const value = rawSpeed(entry);
+    if (value == null || !fastestMax) return null;
+    return Math.round((value / fastestMax) * 1000) / 10;
+  }
+
   function metricValue(entry: Entry, metric: MetricKey): number | null {
     if (metric === 'combo') return comboValue(entry);
     if (metric === 'decode') return entry.config.decode?.median ?? null;
@@ -280,6 +293,31 @@
       entry.config.combo
         ? `Combo ${num.format(entry.config.combo.score)}/100 (${entry.config.combo_n} peers; ${num.format(entry.config.combo.weights.prefill * 100)}% prefill / ${num.format(entry.config.combo.weights.decode * 100)}% decode)`
         : 'Combo not defined'
+    ];
+    if (priceEur) {
+      parts.push(
+        `GPU price ${price(priceEur)} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
+      );
+    } else {
+      parts.push('No matched German used price');
+    }
+    if (entry.config.estimated) {
+      parts.push(
+        `Estimated from ${entry.config.source_quants?.join(' / ') || entry.config.reference_quant || 'the reference quant'}`
+      );
+    }
+    return parts.join(' · ');
+  }
+
+  function fastestExplanation(entry: Entry): string {
+    const priceEur = entry.gpu.price?.median;
+    const index = speedIndexValue(entry);
+    const parts = [
+      `Decode ${speed(entry.config.decode?.median)}${entry.config.decode ? ` (${caseLabel(entry.config.decode.case)})` : ''}`,
+      `Prefill ${speed(entry.config.prefill?.median)}${entry.config.prefill ? ` (${caseLabel(entry.config.prefill.case)})` : ''}`,
+      index != null
+        ? `Speed index ${num.format(index)}/100 = prefill^0.6 × decode^0.4, normalized to the fastest configuration in this slice (60% prefill / 40% decode)`
+        : 'Speed index unavailable; needs both decode and prefill'
     ];
     if (priceEur) {
       parts.push(
@@ -692,7 +730,12 @@
     compareValueEntries(a, b, valueSortKey, valueSortDir)
   );
   $: comboEntries = filteredEntries.filter((entry) => comboValue(entry) != null);
-  $: fastest = groupedFastest(comboEntries);
+  $: fastestEntries = filteredEntries.filter((entry) => rawSpeed(entry) != null);
+  $: fastestMax = fastestEntries.reduce(
+    (maximum, entry) => Math.max(maximum, rawSpeed(entry) ?? 0),
+    0
+  );
+  $: fastest = groupedFastest(fastestEntries);
   $: fastestSamples = fastest.reduce((sum, row) => sum + row.count, 0);
   $: comboChartHeight = `${Math.max(470, comboEntries.length * 24 + 70)}px`;
 
@@ -881,17 +924,17 @@
   function groupedFastest(entries: Entry[]): RankedEntry[] {
     const groups = new Map<string, Entry[]>();
     for (const entry of entries) {
-      if (comboValue(entry) == null) continue;
+      if (rawSpeed(entry) == null) continue;
       groups.set(entry.gpu.id, [...(groups.get(entry.gpu.id) ?? []), entry]);
     }
     return [...groups.values()]
       .map((group) => {
         const best = group.reduce((current, candidate) =>
-          (comboValue(candidate) ?? 0) > (comboValue(current) ?? 0) ? candidate : current
+          (rawSpeed(candidate) ?? 0) > (rawSpeed(current) ?? 0) ? candidate : current
         );
         return { entry: best, count: group.length };
       })
-      .sort((a, b) => (comboValue(b.entry) ?? 0) - (comboValue(a.entry) ?? 0));
+      .sort((a, b) => (rawSpeed(b.entry) ?? 0) - (rawSpeed(a.entry) ?? 0));
   }
 
   function makePerformanceOption(entries: Entry[]) {
@@ -1480,12 +1523,12 @@
           </div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Fastest combo</div>
+          <div class="kpi-label">Fastest GPU</div>
           <div class="kpi-value small">{fastest[0]?.entry.gpu.name ?? '—'}</div>
           <div class="kpi-note">
-            {fastest[0] && comboValue(fastest[0].entry) != null
-              ? `${num.format(comboValue(fastest[0].entry)!)} / 100 · ${fastest[0].entry.config.combo_n} peers`
-              : 'no combo data'}
+            {fastest[0]
+              ? `${speed(fastest[0].entry.config.decode?.median)} decode · ${speed(fastest[0].entry.config.prefill?.median)} prefill`
+              : 'no complete speed data'}
           </div>
         </div>
       </section>
@@ -1495,7 +1538,7 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Best value by GPU</h2>
-              <p class="panel-sub">Only GPUs with a matched used price and a {valueMetric === 'combo' ? 'combo' : valueMetric} score can appear: {bestValue.length} of {uniqueGpuCount} GPUs qualify. Fastest includes unpriced cards. {bestValueSamples} priced configs; best configuration per GPU. Scroll.</p>
+              <p class="panel-sub">Only GPUs with a matched used price and a {valueMetric === 'combo' ? 'combo' : valueMetric} score can appear: {bestValue.length} of {uniqueGpuCount} GPUs qualify. The Fastest GPUs list includes unpriced cards. {bestValueSamples} priced configs; best configuration per GPU. Scroll.</p>
             </div>
             <span class="badge green">eBay.de</span>
           </div>
@@ -1532,7 +1575,7 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Fastest GPUs</h2>
-              <p class="panel-sub">Combo is relative only within the same class/quant/residency/RAM group; the all-cards group merges weights, and estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
+              <p class="panel-sub">Ranked by a raw speed index: <code>prefill^0.6 × decode^0.4</code>, scaled so the fastest card in this slice is 100. This uses no cross-group combo percentiles. Only configurations with both decode and prefill qualify. Estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
             </div>
             <span class="badge accent">60% prefill / 40% decode</span>
           </div>
@@ -1540,7 +1583,7 @@
             {#if fastest.length}
               <div class="list list-scroll">
                 {#each fastest as row, index}
-                  <button class="rank-row" title={performanceExplanation(row.entry)} on:click={() => openGpu(row.entry.gpu, row.entry.config)}>
+                  <button class="rank-row" title={fastestExplanation(row.entry)} on:click={() => openGpu(row.entry.gpu, row.entry.config)}>
                     <span class="rank-index">{index + 1}</span>
                     <span class="rank-main">
                       <span class="rank-name">{row.entry.gpu.name}</span>
@@ -1548,19 +1591,20 @@
                         {residencyLabel(row.entry.config.residency)}
                         {row.entry.config.ram_bucket ? ` · ${row.entry.config.ram_bucket}` : ''}
                         · decode {speed(row.entry.config.decode?.median)}
+                        · prefill {speed(row.entry.config.prefill?.median)}
                         · {row.entry.config.quant}{row.entry.config.estimated ? ' est.' : ''}
                         {#if row.count > 1} · best of {row.count} configs{/if}
                       </span>
                     </span>
                     <span class="rank-value">
-                      <strong>{comboValue(row.entry) != null ? num.format(comboValue(row.entry)!) : '—'}</strong>
-                      <span>/ 100 · {row.entry.config.combo_n} peers</span>
+                      <strong>{speedIndexValue(row.entry) != null ? num.format(speedIndexValue(row.entry)!) : '—'}</strong>
+                      <span>/ 100 speed</span>
                     </span>
                   </button>
                 {/each}
               </div>
             {:else}
-              <div class="note">No configuration has at least two comparable peers in this slice.</div>
+              <div class="note">No configuration has both decode and prefill speed in this slice.</div>
             {/if}
           </div>
         </section>
@@ -1832,7 +1876,7 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Best value by GPU</h2>
-              <p class="panel-sub">Only GPUs with a matched used price and a {valueMetric === 'combo' ? 'combo' : valueMetric} score can appear: {bestValue.length} of {uniqueGpuCount} GPUs qualify. Fastest includes unpriced cards. {bestValueSamples} priced configs; best configuration per GPU. Scroll.</p>
+              <p class="panel-sub">Only GPUs with a matched used price and a {valueMetric === 'combo' ? 'combo' : valueMetric} score can appear: {bestValue.length} of {uniqueGpuCount} GPUs qualify. The Fastest GPUs list includes unpriced cards. {bestValueSamples} priced configs; best configuration per GPU. Scroll.</p>
             </div>
           </div>
           <div class="panel-body">
@@ -2061,6 +2105,13 @@
           is computed only inside a group, and only when at least two comparable configurations exist.
           A single report gets raw decode/prefill but no relative combo. The normalized all-cards group
           merges the two weights sources by expert size.
+        </p>
+        <p>
+          <strong>Fastest GPUs</strong> does not use the combo index. It ranks only configurations that
+          have both decode and prefill by a raw speed index
+          <code>prefill^0.6 × decode^0.4</code>, normalized so the fastest card in the current slice is
+          100. The 60% prefill / 40% decode weighting matches the combo weights, but the raw speed index
+          is comparable across residency and RAM groups because it does not use within-group percentiles.
         </p>
         <p>
           A decode-only probe is flagged as an outlier and excluded from configuration aggregation when it
