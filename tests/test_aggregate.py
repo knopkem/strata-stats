@@ -246,6 +246,28 @@ def test_duplicate_candidates_surfaces_brand_aliases() -> None:
     ]
 
 
+def test_duplicate_candidates_ignores_compact_variant_suffixes() -> None:
+    from strata_stats.benchmark.registry import duplicate_candidates
+
+    entries = [
+        {
+            "id": "rtx-5090-32g",
+            "name": "RTX 5090 32GB",
+            "vram_gb": 32,
+            "category": "discrete",
+            "reports_count": 27,
+        },
+        {
+            "id": "rtx-5090d-32g",
+            "name": "RTX 5090D 32GB",
+            "vram_gb": 32,
+            "category": "discrete",
+            "reports_count": 1,
+        },
+    ]
+    assert duplicate_candidates(entries) == []
+
+
 def test_confirmed_merge_rewrites_key_and_base() -> None:
     source = observation("rx-7900", 100).model_copy(
         update={"gpu_name": "RX 7900", "gpu_base_key": "rx-7900"}

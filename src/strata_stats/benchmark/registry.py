@@ -279,8 +279,21 @@ VARIANT_TOKENS = {
 
 def _merge_tokens(name: str) -> set[str]:
     name = re.sub(r"\b\d{1,3}\s*gb\b", " ", name, flags=re.I)
-    tokens = re.split(r"[^a-z0-9]+", name.lower())
-    return {token for token in tokens if token and token not in MERGE_STOPWORDS}
+    tokens = {
+        token
+        for token in re.split(r"[^a-z0-9]+", name.lower())
+        if token and token not in MERGE_STOPWORDS
+    }
+    # Split compact model variants such as "5090d" or "4060ti" so the suffix
+    # is recognized as a variant instead of a different model.
+    expanded: set[str] = set()
+    for token in tokens:
+        match = re.fullmatch(r"(\d{3,4})([a-z]+)", token)
+        if match:
+            expanded.update(match.groups())
+        else:
+            expanded.add(token)
+    return expanded
 
 
 def _model_numbers(name: str) -> set[str]:

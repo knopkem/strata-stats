@@ -1,11 +1,13 @@
 from strata_stats.memory import (
     classify_residency,
+    enrich_observation,
     extract_hardware,
     model_group,
     normalize_quant,
     ram_bucket,
     weights_source,
 )
+from strata_stats.models import Observation
 
 
 def test_extract_hardware() -> None:
@@ -51,6 +53,64 @@ def test_unsloth_quants_are_a_separate_weights_source() -> None:
     assert weights_source("swift-qwen3.8", "IQ3_S") == "ista"
     assert weights_source("gyro-s-qwen3.8", "TQ1_0") == "gyro"
     assert weights_source("gyro-m-qwen3.8", "TQ2_0") == "gyro"
+
+
+def test_enrich_infers_missing_quant_from_model_or_title() -> None:
+    observation = Observation(
+        id="pr-1",
+        source="pull_request",
+        source_url="https://example.test/pull/1",
+        title="RX 6800 XT / Qwen3.8-Flash-Next / UD-Q4_K_XL",
+        model="Qwen3.8-Flash-Next",
+        ram_gb=96,
+        vram_gb=16,
+        gpu_name="RX 6800 XT 16GB",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text=(
+            "RX 6800 XT / Qwen3.8-Flash-Next / UD-Q4_K_XL\n"
+            "Results, medians: decode 31 tok/s, prefill 900 tok/s."
+        ),
+    )
+    assert enriched.quant == "UD-Q4_K_XL"
+    assert enriched.residency == "ram_resident"
+
+
+def test_enrich_moves_quant_out_of_model_field() -> None:
+    observation = Observation(
+        id="pr-2",
+        source="pull_request",
+        source_url="https://example.test/pull/2",
+        title="RX 6800 XT UD-IQ3_XXS",
+        model="UD-IQ3_XXS",
+        ram_gb=61,
+        vram_gb=16,
+        gpu_name="RX 6800 XT 16GB",
+    )
+    enriched = enrich_observation(observation, full_text="RX 6800 XT UD-IQ3_XXS")
+    assert enriched.quant == "UD-IQ3_XXS"
+    assert enriched.residency == "low_ram"
+
+
+def test_enrich_infers_model_and_uses_llm_ram_fallback() -> None:
+    observation = Observation(
+        id="issue-3",
+        source="issue",
+        source_url="https://example.test/issues/3",
+        title="Community benchmark on RX 6800 XT",
+        model=None,
+        quant="IQ3_XXS",
+        ram_gb=48,
+        vram_gb=16,
+        gpu_name="RX 6800 XT 16GB",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text="Qwen3.8-Flash-Next IQ3_XXS on RX 6800 XT, 48 GB RAM",
+    )
+    assert model_group(enriched.model) == "qwen3.8-flash-next"
+    assert enriched.residency == "low_ram"
 
 
 def test_6800xt_64gb_iq3_s_is_ram_resident() -> None:

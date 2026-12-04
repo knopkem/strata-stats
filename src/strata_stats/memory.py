@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .models import Observation
-from .normalize import clean_text, model_family
+from .normalize import clean_text, model_family, parse_quant
 
 Residency = Literal[
     "resident",
@@ -391,11 +391,20 @@ def enrich_observation(
 ) -> Observation:
     text = "\n".join(part for part in (hardware_text, model_text, full_text[:4000]) if part)
     info = hardware or extract_hardware(hardware_text or text)
+    model = observation.model
     quant = normalize_quant(observation.quant)
+    if quant == "unknown":
+        # LLM extraction sometimes leaves quant empty or puts it in `model`.
+        quant = normalize_quant(parse_quant(model) or parse_quant(full_text))
+    if model_family(model) == "unknown":
+        inferred_model = model_family(text)
+        if inferred_model != "unknown":
+            model = inferred_model
+    ram_gb = info.ram_gb if info.ram_gb is not None else observation.ram_gb
     model_size = estimate_model_size_gb(
         model_text or full_text[:6000],
         quant,
-        observation.model,
+        model,
     )
     total_vram = vram_total_gb
     if total_vram is None and observation.vram_gb:
@@ -403,21 +412,26 @@ def enrich_observation(
     residency, evidence = classify_residency(
         text,
         quant=quant,
-        model=observation.model,
+        model=model,
         vram_total_gb=total_vram,
-        ram_gb=info.ram_gb,
+        ram_gb=ram_gb,
         category=observation.category,
         model_size_gb=model_size,
     )
-    return observation.model_copy(
-        update={
-            "cpu": info.cpu or observation.cpu,
-            "ram_gb": info.ram_gb if info.ram_gb is not None else observation.ram_gb,
-            "ram_type": info.ram_type or observation.ram_type,
-            "ram_speed_mts": info.ram_speed_mts or observation.ram_speed_mts,
-            "model_size_gb": model_size,
-            "quant_bits": quant_bits(quant),
-            "residency": residency,
-            "residency_evidence": evidence,
-        }
-    )
+    update = {
+        "cpu": info.cpu or observation.cpu,
+        "ram_gb": ram_gb,
+        "ram_type": info.ram_type or observation.ram_type,
+        "ram_speed_mts": info.ram_speed_mts or observation.ram_speed_mts,
+        "model_size_gb": model_size,
+        "quant_bits": quant_bits(quant),
+        "residency": residency,
+        "residency_evidence": evidence,
+    }
+    # Only repair missing model/quant fields; preserve the report's original
+    # wording when it is already usable.
+    if model_family(observation.model) == "unknown" and model:
+        update["model"] = model
+    if normalize_quant(observation.quant) == "unknown" and quant != "unknown":
+        update["quant"] = quant
+    return observation.model_copy(update=update)
