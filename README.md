@@ -14,7 +14,7 @@ The site answers three questions with one static GitHub Pages deployment:
 
 ## Current scope
 
-- **Benchmarks:** public Strata reports from `docs/bench-results`, plus the GitHub issue crawler and local LLM extractor.
+- **Benchmarks:** public Strata reports from `docs/bench-results`, plus the GitHub issue/pull-request crawler and local LLM extractor.
 - **Configuration-level:** results are grouped by GPU, model, weights source, quant, context, memory residency, and system RAM class. There is no headline median across quants or across VRAM/RAM regimes.
 - **Prices:** Germany only, via [HWIndex](https://hwindex.de). HWIndex derives medians from completed eBay.de sales over a trailing 30-day window, with a separate Sofortkauf/BIN median. The BIN median is used when it has at least three sales; otherwise the all-sale-types median is used.
 - **No eBay API key, no Kleinanzeigen scraping, no US marketplace yet.** This is deliberate: Germany has a clean, citable sold-price source and the price charts can refresh entirely in CI.
@@ -24,7 +24,7 @@ The site answers three questions with one static GitHub Pages deployment:
 ```text
 src/strata_stats/        Python pipeline
   benchmark/docs.py      deterministic parser for docs/bench-results
-  benchmark/github.py    issue crawler and cache
+  benchmark/github.py    issue/PR crawler and cache
   benchmark/llm.py       OpenAI-compatible local LLM extraction
   benchmark/registry.py  GPU normalization, canonical keys, HWIndex matching
   benchmark/gpu_merge.py optional local-LLM duplicate adjudication
@@ -74,9 +74,9 @@ The committed data means you can also just run `cd web && pnpm dev` without fetc
 | `uv run strata-stats registry --llm` | Ask the local LLM to confirm remaining duplicate candidates and persist merges. |
 | `uv run strata-stats prices` | Fetch HWIndex, select BIN/all-sales medians, write latest + history. |
 | `uv run strata-stats export` | Aggregate and write `web/static/data/{gpus,benchmarks,prices,meta}.json`. |
-| `uv run strata-stats github --limit 100` | Cache recent benchmark issues. |
-| `uv run strata-stats github --all --force` | Full initial issue crawl. Needs `GITHUB_TOKEN` for comments and rate limits. |
-| `uv run strata-stats extract` | Run local LLM extraction over cached issues. Needs `OPENAI_BASE_URL`. |
+| `uv run strata-stats github --limit 100` | Cache recent benchmark issues and pull requests (open and closed). |
+| `uv run strata-stats github --all --force` | Full initial issue/PR crawl. Needs `GITHUB_TOKEN` for comments and rate limits. |
+| `uv run strata-stats extract` | Run local LLM extraction over cached issues and pull requests. Needs `OPENAI_BASE_URL`. |
 | `uv run strata-stats all` | Benchmarks + registry + prices + export. |
 
 ## Benchmark aggregation
@@ -164,23 +164,25 @@ Citation: `Quelle: HWIndex (https://hwindex.de), Stand YYYY-MM-DD.`
 
 ## Local LLM extraction
 
-The deterministic parser handles standard results and most community READMEs. Freeform issues need the local model. The pipeline is provider-agnostic and speaks the OpenAI-compatible API:
+The deterministic parser handles standard results and most community READMEs. Freeform issues and pull requests need the local model. The pipeline is provider-agnostic and speaks the OpenAI-compatible API:
 
 ```sh
 cp .env.example .env
 # edit OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL, GITHUB_TOKEN
 # .env is loaded automatically; real environment variables take precedence.
 
-uv run strata-stats github --all --force   # only if the issue cache is missing
+uv run strata-stats github --all --force   # only if the GitHub cache is missing
 uv run strata-stats extract --dry-run      # list candidates, no endpoint calls
 uv run strata-stats extract --limit 5      # smoke-test the endpoint and parser
-uv run strata-stats extract                # fill missing benchmark issues
+uv run strata-stats extract                # fill missing benchmark issues/PRs
 uv run strata-stats benchmarks
 uv run strata-stats registry
 uv run strata-stats export
 ```
 
-By default `extract` considers cached benchmark-titled issues that do not already have a deterministic observation. This avoids replacing good standard parses with LLM output. Use `--all` to re-extract issues that are already parsed, `--any-issue` to include non-benchmark titles, and `--force` to ignore cached LLM responses.
+By default `extract` considers cached benchmark-titled issues and all cached pull requests that do not already have a deterministic observation. PR titles are not required to contain “benchmark”, because results submissions often use titles like “add RX 6800 XT results”. This avoids replacing good standard parses with LLM output. Use `--all` to re-extract entries that are already parsed, `--any-issue` to include issues with non-benchmark titles, and `--force` to ignore cached LLM responses.
+
+If the cache predates pull-request ingestion, run `uv run strata-stats github --all --force` once. The search backfill now includes PRs; later incremental runs only fetch entries updated since the last sync.
 
 The LLM returns strict JSON. Every measurement must include a verbatim source quote, and the pipeline drops values that cannot be grounded in the source text. The initial full backfill can take hours on a local GPU; it caches by content hash and is resumable by re-running `extract`.
 
@@ -211,7 +213,7 @@ The benchmark side needs the local LLM, so it runs on your machine:
 ./scripts/update-benchmarks.sh
 ```
 
-The script pulls `main`, fetches recent benchmark issues, extracts only missing issues, rebuilds the registry and site data, and pushes a `data(benchmarks)` commit if anything changed. If the LLM endpoint is down, extraction is skipped and the deterministic docs pipeline still runs.
+The script pulls `main`, fetches recent benchmark issues and pull requests (open and closed), extracts only missing entries, rebuilds the registry and site data, and pushes a `data(benchmarks)` commit if anything changed. If the LLM endpoint is down, extraction is skipped and the deterministic docs pipeline still runs.
 
 A launchd template is at `scripts/de.strata-stats.benchmarks.plist`. It runs weekly on Monday at 06:15 local time. Install it without editing the tracked template:
 
@@ -234,7 +236,7 @@ The local model endpoint in `.env` must be reachable when the job runs. macOS ma
 15 6 * * 1 cd /path/to/strata-stats && ./scripts/update-benchmarks.sh >>/tmp/strata-stats-benchmarks.log 2>&1
 ```
 
-Weekly is a sensible cadence: by default `extract` only processes new benchmark-titled issues, so each run is incremental. Use `uv run strata-stats extract --dry-run` to see the remaining queue.
+Weekly is a sensible cadence: by default `extract` only processes new benchmark-titled issues and new pull requests, so each run is incremental. Use `uv run strata-stats extract --dry-run` to see the remaining queue.
 
 The script does not touch `data/prices`; the CI job does not touch `data/benchmarks`. Separate paths keep the two update streams from fighting.
 
@@ -273,10 +275,10 @@ The site is prerendered with `ssr = false` and loads JSON at runtime. Data lives
 
 - Benchmarks are self-reported and not controlled lab tests.
 - Residency is inferred; a report can be misclassified when its wording is ambiguous.
-- Freeform issue reports and custom README tables still need the local LLM extraction pass.
+- Freeform issue/PR reports and custom README tables still need the local LLM extraction pass.
 - The combo index is relative, not a physical throughput.
 - Prices are eBay.de sold medians; they are not a quote and do not cover Kleinanzeigen or US markets.
 - Multi-GPU systems are kept out of single-GPU medians.
 - HWIndex coverage and mapping are imperfect; cards without enough sales are shown without a price.
-- LLM extraction is only a fallback for unstructured issue text, and low-confidence output should be reviewed.
+- LLM extraction is only a fallback for unstructured issue/PR text, and low-confidence output should be reviewed.
 - Outlier detection is heuristic; a decode-only probe with no complete same-engine peer cannot be checked automatically.

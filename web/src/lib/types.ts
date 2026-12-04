@@ -95,7 +95,7 @@ export interface Measurement {
 
 export interface Benchmark {
   id: string;
-  source: 'docs' | 'issue';
+  source: 'docs' | 'issue' | 'pull_request';
   source_url: string;
   title: string;
   reported_at: string | null;

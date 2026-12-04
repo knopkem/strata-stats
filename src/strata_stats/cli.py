@@ -112,7 +112,9 @@ def build_parser() -> argparse.ArgumentParser:
     export = sub.add_parser("export", help="aggregate and write the site JSON")
     export.set_defaults(func=_export)
 
-    github = sub.add_parser("github", help="cache recent benchmark issues for extraction")
+    github = sub.add_parser(
+        "github", help="cache recent benchmark issues and pull requests for extraction"
+    )
     github.add_argument("--limit", type=int, default=50)
     github.add_argument(
         "--all", action="store_true", help="full benchmark-title backfill via search"
@@ -123,7 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
     github.add_argument("--force", action="store_true")
     github.set_defaults(func=_github)
 
-    extract = sub.add_parser("extract", help="LLM-extract cached issues")
+    extract = sub.add_parser("extract", help="LLM-extract cached issues and pull requests")
     extract.add_argument("--limit", type=int, help="only extract the first N candidates")
     extract.add_argument(
         "--all",
@@ -138,7 +140,10 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument(
         "--any-issue",
         action="store_true",
-        help="include cached issues whose titles are not benchmark reports",
+        help=(
+            "include cached issues whose titles are not benchmark reports "
+            "(pull requests are always included)"
+        ),
     )
     extract.add_argument(
         "--dry-run",

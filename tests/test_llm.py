@@ -1,4 +1,14 @@
-from strata_stats.benchmark.llm import LlmMeasurement, LlmReport, _observation_from_report
+import pytest
+
+from strata_stats.benchmark.llm import (
+    LlmMeasurement,
+    LlmReport,
+    _is_benchmark_candidate,
+    _issue_number,
+    _json_payload,
+    _observation_from_report,
+)
+from strata_stats.models import Observation
 
 
 def issue() -> dict:
@@ -16,6 +26,39 @@ def report(*measurements: LlmMeasurement) -> LlmReport:
 
 def measurement(**kwargs) -> LlmMeasurement:
     return LlmMeasurement(source_quote="measured value", **kwargs)
+
+
+def test_pull_requests_are_candidates_without_benchmark_in_title() -> None:
+    pr = {
+        "number": 42,
+        "title": "Add RX 6850M XT results",
+        "pull_request": {"merged_at": None},
+    }
+    issue = {"number": 43, "title": "Add RX 6850M XT results"}
+
+    assert _is_benchmark_candidate(pr) is True
+    assert _is_benchmark_candidate(issue) is False
+    assert _is_benchmark_candidate({"number": 44, "title": "benchmark report"}) is True
+
+
+def test_json_payload_accepts_fences_and_preamble() -> None:
+    assert _json_payload('{"issue_kind": "other", "reports": []}') == {
+        "issue_kind": "other",
+        "reports": [],
+    }
+    assert _json_payload('```json\n{"issue_kind": "other"}\n```') == {
+        "issue_kind": "other"
+    }
+    assert _json_payload('Here is the result:\n{"issue_kind": "other"}') == {
+        "issue_kind": "other"
+    }
+
+
+def test_json_payload_rejects_empty_or_non_object_content() -> None:
+    with pytest.raises(ValueError, match="empty response content"):
+        _json_payload("   \n")
+    with pytest.raises(ValueError, match="expected a JSON object"):
+        _json_payload("[1, 2, 3]")
 
 
 def test_custom_case_maps_from_prompt_tokens() -> None:
@@ -80,6 +123,34 @@ def test_multi_gpu_vram_total_becomes_per_card() -> None:
     assert observation is not None
     assert observation.gpu_key == "rtx-2080-ti-11g"
     assert observation.vram_gb == 11
+
+
+def test_pull_request_report_uses_pr_identity() -> None:
+    pr = {
+        "number": 42,
+        "html_url": "https://example.test/pull/42",
+        "title": "benchmark",
+        "pull_request": {"merged_at": None},
+    }
+    observation = _observation_from_report(
+        pr,
+        report(measurement(metric="decode_tps", value=13.9, case="short")),
+        0,
+    )
+    assert observation is not None
+    assert observation.id == "pr-42-llm-0"
+    assert observation.source == "pull_request"
+
+
+def test_issue_number_accepts_pull_request_observations() -> None:
+    observation = Observation(
+        id="pr-42-llm-0",
+        source="pull_request",
+        source_url="https://example.test/pull/42",
+        title="benchmark",
+        gpu_name="Radeon RX 6600M",
+    )
+    assert _issue_number(observation) == 42
 
 
 def test_repeated_measurements_use_median_and_lower_confidence() -> None:

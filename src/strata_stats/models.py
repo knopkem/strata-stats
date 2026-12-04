@@ -19,7 +19,7 @@ class Measurement(BaseModel):
 
 class Observation(BaseModel):
     id: str
-    source: Literal["docs", "issue"] = "docs"
+    source: Literal["docs", "issue", "pull_request"] = "docs"
     source_url: str
     title: str
     reported_at: str | None = None

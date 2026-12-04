@@ -50,6 +50,40 @@
   "latest_report_at": "2026-10-14"
  },
  {
+  "id": "apple-m5-max",
+  "name": "APPLE M5 Max",
+  "vendor": "Apple",
+  "vram_gb": null,
+  "category": "discrete",
+  "base_key": "apple-m5-max",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "APPLE M5 Max",
+   "Apple M5 Max (40-core GPU)",
+   "apple-m5-max"
+  ],
+  "reports_count": 1,
+  "latest_report_at": "2026-10-14"
+ },
+ {
+  "id": "apple-m5-pro",
+  "name": "APPLE M5 PRO",
+  "vendor": "Apple",
+  "vram_gb": null,
+  "category": "discrete",
+  "base_key": "apple-m5-pro",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "APPLE M5 PRO",
+   "Apple M5 Pro (20-core GPU)",
+   "apple-m5-pro"
+  ],
+  "reports_count": 3,
+  "latest_report_at": "2026-11-04"
+ },
+ {
   "id": "arc-pro-b50-16g",
   "name": "Arc Pro B50 16GB",
   "vendor": "Intel",
@@ -110,12 +144,11 @@
   "hwindex_id": null,
   "price_eligible": false,
   "aliases": [
-   "Arc Pro B70",
    "Arc Pro B70 32GB",
    "Intel Arc Pro B70",
    "arc-pro-b70"
   ],
-  "reports_count": 13,
+  "reports_count": 18,
   "latest_report_at": "2026-11-28"
  },
  {
@@ -166,8 +199,24 @@
    "NVIDIA GTX 1070 Ti",
    "gtx-1070-ti"
   ],
-  "reports_count": 5,
-  "latest_report_at": "2026-10-28"
+  "reports_count": 7,
+  "latest_report_at": "2026-11-01"
+ },
+ {
+  "id": "gtx-1080",
+  "name": "GTX 1080",
+  "vendor": "NVIDIA",
+  "vram_gb": null,
+  "category": "discrete",
+  "base_key": "gtx-1080",
+  "hwindex_id": "gtx-1080",
+  "price_eligible": true,
+  "aliases": [
+   "GTX 1080",
+   "gtx-1080"
+  ],
+  "reports_count": 6,
+  "latest_report_at": "2026-12-01"
  },
  {
   "id": "gtx-1080-ti-11g",
@@ -183,8 +232,8 @@
    "NVIDIA GeForce GTX 1080 Ti",
    "gtx-1080-ti"
   ],
-  "reports_count": 3,
-  "latest_report_at": "2026-11-30"
+  "reports_count": 10,
+  "latest_report_at": "2026-12-01"
  },
  {
   "id": "instinct-mi50-16g",
@@ -215,10 +264,11 @@
   "price_eligible": true,
   "aliases": [
    "Instinct MI50 32GB",
+   "Instinct MI50 32GB (gfx906)",
    "instinct-mi50"
   ],
-  "reports_count": 1,
-  "latest_report_at": "2026-10-04"
+  "reports_count": 2,
+  "latest_report_at": "2026-10-29"
  },
  {
   "id": "jetson-agx-thor",
@@ -254,6 +304,39 @@
   "latest_report_at": "2026-10-17"
  },
  {
+  "id": "m3-max",
+  "name": "M3 Max",
+  "vendor": "Apple",
+  "vram_gb": null,
+  "category": "integrated",
+  "base_key": "m3-max",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "Apple M3 Max (40-core GPU)",
+   "M3 Max",
+   "m3-max"
+  ],
+  "reports_count": 1,
+  "latest_report_at": "2026-10-15"
+ },
+ {
+  "id": "p40",
+  "name": "P40",
+  "vendor": "NVIDIA",
+  "vram_gb": null,
+  "category": "discrete",
+  "base_key": "p40",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "P40",
+   "p40"
+  ],
+  "reports_count": 6,
+  "latest_report_at": "2026-12-01"
+ },
+ {
   "id": "quadro-p6000-24g",
   "name": "Quadro P6000 24GB",
   "vendor": "NVIDIA",
@@ -284,8 +367,8 @@
    "Radeon 780M (gfx1103)",
    "radeon-780m"
   ],
-  "reports_count": 10,
-  "latest_report_at": "2026-11-08"
+  "reports_count": 11,
+  "latest_report_at": "2026-11-09"
  },
  {
   "id": "radeon-8060s",
@@ -300,7 +383,6 @@
    "AMD Radeon 8060S iGPU",
    "Radeon 8060S",
    "Radeon 8060S (gfx1151)",
-   "Radeon 8060S Graphics",
    "radeon-8060s"
   ],
   "reports_count": 22,
@@ -365,13 +447,13 @@
   "price_eligible": false,
   "aliases": [
    "AMD Radeon AI PRO R9700",
-   "AMD Radeon AI Pro R9700",
    "ASUS TURBO Radeon AI PRO R9700",
    "Radeon AI PRO R9700",
    "Radeon AI PRO R9700 32GB",
+   "Radeon AI PRO R9700 32GB (gfx1201)",
    "radeon-ai-pro-r9700"
   ],
-  "reports_count": 11,
+  "reports_count": 16,
   "latest_report_at": "2026-11-24"
  },
  {
@@ -417,7 +499,6 @@
   "hwindex_id": "radeon-vii",
   "price_eligible": true,
   "aliases": [
-   "AMD Radeon VII",
    "Radeon VII",
    "Radeon VII 16GB",
    "radeon-vii"
@@ -456,8 +537,24 @@
    "RTX 2080 Ti 11GB",
    "rtx-2080-ti"
   ],
-  "reports_count": 10,
+  "reports_count": 17,
   "latest_report_at": "2026-11-24"
+ },
+ {
+  "id": "rtx-2080-ti-22g",
+  "name": "RTX 2080 Ti 22GB",
+  "vendor": "NVIDIA",
+  "vram_gb": 22,
+  "category": "discrete",
+  "base_key": "rtx-2080-ti",
+  "hwindex_id": "rtx-2080-ti",
+  "price_eligible": true,
+  "aliases": [
+   "RTX 2080 Ti 22GB",
+   "rtx-2080-ti"
+  ],
+  "reports_count": 7,
+  "latest_report_at": "2026-10-24"
  },
  {
   "id": "rtx-3060-12g",
@@ -472,10 +569,11 @@
    "NVIDIA GeForce RTX 3060",
    "NVIDIA RTX 3060",
    "RTX 3060",
+   "RTX 3060 12 GB (USB4 eGPU)",
    "RTX 3060 12GB",
    "rtx-3060"
   ],
-  "reports_count": 16,
+  "reports_count": 18,
   "latest_report_at": "2026-11-29"
  },
  {
@@ -506,9 +604,10 @@
   "price_eligible": true,
   "aliases": [
    "RTX 3070",
+   "RTX 3070 8GB",
    "rtx-3070"
   ],
-  "reports_count": 1,
+  "reports_count": 6,
   "latest_report_at": "2026-12-01"
  },
  {
@@ -542,23 +641,7 @@
    "RTX 3080 10GB",
    "rtx-3080"
   ],
-  "reports_count": 1,
-  "latest_report_at": "2026-11-03"
- },
- {
-  "id": "rtx-3080-20g",
-  "name": "RTX 3080 20GB",
-  "vendor": "NVIDIA",
-  "vram_gb": 20,
-  "category": "discrete",
-  "base_key": "rtx-3080",
-  "hwindex_id": "rtx-3080",
-  "price_eligible": true,
-  "aliases": [
-   "RTX 3080",
-   "rtx-3080"
-  ],
-  "reports_count": 1,
+  "reports_count": 2,
   "latest_report_at": "2026-11-05"
  },
  {
@@ -593,7 +676,7 @@
    "RTX 3090 24GB",
    "rtx-3090"
   ],
-  "reports_count": 56,
+  "reports_count": 69,
   "latest_report_at": "2026-11-26"
  },
  {
@@ -647,6 +730,23 @@
   "latest_report_at": "2026-10-19"
  },
  {
+  "id": "rtx-4060-8g",
+  "name": "RTX 4060 8GB",
+  "vendor": "NVIDIA",
+  "vram_gb": 8,
+  "category": "discrete",
+  "base_key": "rtx-4060",
+  "hwindex_id": "rtx-4060",
+  "price_eligible": true,
+  "aliases": [
+   "RTX 4060",
+   "RTX 4060 8GB",
+   "rtx-4060"
+  ],
+  "reports_count": 1,
+  "latest_report_at": "2026-10-11"
+ },
+ {
   "id": "rtx-4060-ti-16g",
   "name": "RTX 4060 Ti 16GB",
   "vendor": "NVIDIA",
@@ -657,11 +757,12 @@
   "price_eligible": true,
   "aliases": [
    "NVIDIA GeForce RTX 4060 Ti",
+   "NVIDIA GeForce RTX 4060 Ti 16 GB",
    "RTX 4060 Ti",
    "RTX 4060 Ti 16GB",
    "rtx-4060-ti"
   ],
-  "reports_count": 9,
+  "reports_count": 13,
   "latest_report_at": "2026-11-28"
  },
  {
@@ -674,11 +775,29 @@
   "hwindex_id": "rtx-4070",
   "price_eligible": true,
   "aliases": [
+   "RTX 4070",
    "RTX 4070 12GB",
    "rtx-4070"
   ],
+  "reports_count": 5,
+  "latest_report_at": "2026-11-16"
+ },
+ {
+  "id": "rtx-4070-laptop",
+  "name": "RTX 4070 Laptop 8GB",
+  "vendor": "NVIDIA",
+  "vram_gb": 8,
+  "category": "mobile",
+  "base_key": "rtx-4070",
+  "hwindex_id": "rtx-4070",
+  "price_eligible": false,
+  "aliases": [
+   "NVIDIA GeForce RTX 4070 Laptop GPU",
+   "RTX 4070 8GB",
+   "rtx-4070"
+  ],
   "reports_count": 1,
-  "latest_report_at": "2026-10-12"
+  "latest_report_at": "2026-11-30"
  },
  {
   "id": "rtx-4070-ti-12g",
@@ -707,11 +826,12 @@
   "hwindex_id": "rtx-4070-ti-super",
   "price_eligible": true,
   "aliases": [
+   "NVIDIA GeForce RTX 4070 Ti SUPER",
    "RTX 4070 Ti SUPER",
    "RTX 4070 Ti Super 16GB",
    "rtx-4070-ti-super"
   ],
-  "reports_count": 5,
+  "reports_count": 7,
   "latest_report_at": "2026-11-29"
  },
  {
@@ -724,12 +844,13 @@
   "hwindex_id": "rtx-4080",
   "price_eligible": true,
   "aliases": [
+   "GeForce RTX 4080 16GB (unlocked)",
    "RTX 4080",
    "RTX 4080 16GB",
    "rtx-4080"
   ],
-  "reports_count": 3,
-  "latest_report_at": "2026-10-27"
+  "reports_count": 11,
+  "latest_report_at": "2026-11-20"
  },
  {
   "id": "rtx-4080-super-16g",
@@ -745,7 +866,7 @@
    "RTX 4080 Super 16GB",
    "rtx-4080-super"
   ],
-  "reports_count": 5,
+  "reports_count": 12,
   "latest_report_at": "2026-11-30"
  },
  {
@@ -758,12 +879,13 @@
   "hwindex_id": "rtx-4090",
   "price_eligible": true,
   "aliases": [
+   "NVIDIA GeForce RTX 4090 (48 GiB)",
    "RTX 4090",
    "RTX 4090 24GB",
    "rtx-4090"
   ],
-  "reports_count": 32,
-  "latest_report_at": "2026-11-22"
+  "reports_count": 37,
+  "latest_report_at": "2026-11-30"
  },
  {
   "id": "rtx-4090-48g",
@@ -800,7 +922,7 @@
    "RTX 4090 Laptop",
    "rtx-4090"
   ],
-  "reports_count": 8,
+  "reports_count": 9,
   "latest_report_at": "2026-10-27"
  },
  {
@@ -830,12 +952,13 @@
   "price_eligible": true,
   "aliases": [
    "NVIDIA GeForce RTX 5060 Ti",
+   "NVIDIA GeForce RTX 5060 Ti 16 GB",
    "RTX 5060 Ti",
    "RTX 5060 Ti 16GB",
    "rtx-5060-ti"
   ],
-  "reports_count": 19,
-  "latest_report_at": "2026-11-22"
+  "reports_count": 26,
+  "latest_report_at": "2026-12-03"
  },
  {
   "id": "rtx-5070-12g",
@@ -847,11 +970,12 @@
   "hwindex_id": "rtx-5070",
   "price_eligible": true,
   "aliases": [
+   "NVIDIA GeForce RTX 5070",
    "RTX 5070",
    "RTX 5070 12GB",
    "rtx-5070"
   ],
-  "reports_count": 8,
+  "reports_count": 10,
   "latest_report_at": "2026-11-22"
  },
  {
@@ -869,8 +993,8 @@
    "RTX 5070 Ti 16GB",
    "rtx-5070-ti"
   ],
-  "reports_count": 9,
-  "latest_report_at": "2026-11-25"
+  "reports_count": 24,
+  "latest_report_at": "2026-11-27"
  },
  {
   "id": "rtx-5070-ti-laptop",
@@ -885,7 +1009,7 @@
    "RTX 5070 Ti 12GB",
    "rtx-5070-ti"
   ],
-  "reports_count": 1,
+  "reports_count": 2,
   "latest_report_at": "2026-10-18"
  },
  {
@@ -902,7 +1026,7 @@
    "RTX 5080 16GB",
    "rtx-5080"
   ],
-  "reports_count": 10,
+  "reports_count": 28,
   "latest_report_at": "2026-11-19"
  },
  {
@@ -915,13 +1039,14 @@
   "hwindex_id": "rtx-5090",
   "price_eligible": true,
   "aliases": [
+   "2x RTX 5090",
    "NVIDIA GeForce RTX 5090",
    "NVIDIA RTX 5090",
    "RTX 5090",
    "RTX 5090 32GB",
    "rtx-5090"
   ],
-  "reports_count": 13,
+  "reports_count": 27,
   "latest_report_at": "2026-11-29"
  },
  {
@@ -939,6 +1064,40 @@
   ],
   "reports_count": 3,
   "latest_report_at": "2026-10-14"
+ },
+ {
+  "id": "rtx-5090d-24g",
+  "name": "RTX 5090D 24GB",
+  "vendor": "NVIDIA",
+  "vram_gb": 24,
+  "category": "discrete",
+  "base_key": "rtx-5090d",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "RTX 5090 D v2",
+   "RTX 5090D",
+   "rtx-5090d"
+  ],
+  "reports_count": 1,
+  "latest_report_at": "2026-10-12"
+ },
+ {
+  "id": "rtx-5090d-32g",
+  "name": "RTX 5090D 32GB",
+  "vendor": "NVIDIA",
+  "vram_gb": 32,
+  "category": "discrete",
+  "base_key": "rtx-5090d",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "RTX 5090 D",
+   "RTX 5090D",
+   "rtx-5090d"
+  ],
+  "reports_count": 1,
+  "latest_report_at": "2026-10-15"
  },
  {
   "id": "rtx-6000-24g",
@@ -1059,6 +1218,23 @@
   "latest_report_at": "2026-10-19"
  },
  {
+  "id": "rtx-pro-1000-laptop",
+  "name": "RTX PRO 1000 Laptop 8GB",
+  "vendor": "NVIDIA",
+  "vram_gb": 8,
+  "category": "mobile",
+  "base_key": "rtx-pro-1000",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "NVIDIA RTX PRO 1000 Blackwell Generation Laptop GPU",
+   "RTX PRO 1000",
+   "rtx-pro-1000"
+  ],
+  "reports_count": 2,
+  "latest_report_at": "2026-10-12"
+ },
+ {
   "id": "rtx-pro-4000-24g",
   "name": "RTX PRO 4000 24GB",
   "vendor": "NVIDIA",
@@ -1071,9 +1247,10 @@
    "NVIDIA RTX PRO 4000 Blackwell",
    "RTX PRO 4000",
    "RTX PRO 4000 24GB",
+   "RTX PRO 4000 Blackwell SFF",
    "rtx-pro-4000"
   ],
-  "reports_count": 14,
+  "reports_count": 18,
   "latest_report_at": "2026-11-09"
  },
  {
@@ -1088,9 +1265,10 @@
   "aliases": [
    "NVIDIA RTX PRO 4500 Blackwell",
    "RTX PRO 4500 32GB",
+   "RTX PRO 4500 Blackwell",
    "rtx-pro-4500"
   ],
-  "reports_count": 3,
+  "reports_count": 8,
   "latest_report_at": "2026-11-22"
  },
  {
@@ -1109,6 +1287,22 @@
   ],
   "reports_count": 2,
   "latest_report_at": "2026-11-17"
+ },
+ {
+  "id": "rtx-pro-5000-72g",
+  "name": "RTX PRO 5000 72GB",
+  "vendor": "NVIDIA",
+  "vram_gb": 72,
+  "category": "discrete",
+  "base_key": "rtx-pro-5000",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "RTX PRO 5000",
+   "rtx-pro-5000"
+  ],
+  "reports_count": 1,
+  "latest_report_at": "2026-10-25"
  },
  {
   "id": "rtx-pro-6000-96g",
@@ -1146,6 +1340,22 @@
   "latest_report_at": "2026-11-23"
  },
  {
+  "id": "rx-6600-8g",
+  "name": "RX 6600 8GB",
+  "vendor": "AMD",
+  "vram_gb": 8,
+  "category": "discrete",
+  "base_key": "rx-6600",
+  "hwindex_id": "rx-6600",
+  "price_eligible": true,
+  "aliases": [
+   "RX 6600",
+   "rx-6600"
+  ],
+  "reports_count": 2,
+  "latest_report_at": "2026-11-19"
+ },
+ {
   "id": "rx-6600m-laptop",
   "name": "RX 6600M 8GB",
   "vendor": "AMD",
@@ -1174,12 +1384,13 @@
   "price_eligible": true,
   "aliases": [
    "AMD Radeon RX 6700 XT",
+   "RX 6700 XT",
    "RX 6700 XT 12GB",
    "Radeon RX 6700 XT",
    "rx-6700-xt"
   ],
-  "reports_count": 4,
-  "latest_report_at": "2026-10-30"
+  "reports_count": 8,
+  "latest_report_at": "2026-11-19"
  },
  {
   "id": "rx-6800-xt-16g",
@@ -1196,8 +1407,8 @@
    "RX 6800 XT 16GB",
    "rx-6800-xt"
   ],
-  "reports_count": 3,
-  "latest_report_at": "2026-11-23"
+  "reports_count": 10,
+  "latest_report_at": "2026-12-03"
  },
  {
   "id": "rx-6800m-laptop",
@@ -1225,12 +1436,14 @@
   "hwindex_id": "rx-6900-xt",
   "price_eligible": true,
   "aliases": [
+   "AMD Radeon RX 6900 XT",
+   "AMD Radeon RX 6900 XT (gfx1030)",
    "RX 6900 XT",
    "Radeon RX 6900 XT",
    "rx-6900-xt"
   ],
-  "reports_count": 4,
-  "latest_report_at": "2026-11-05"
+  "reports_count": 24,
+  "latest_report_at": "2026-11-30"
  },
  {
   "id": "rx-6950-xt-16g",
@@ -1250,6 +1463,23 @@
   "latest_report_at": "2026-11-26"
  },
  {
+  "id": "rx-7600-8g",
+  "name": "RX 7600 8GB",
+  "vendor": "AMD",
+  "vram_gb": 8,
+  "category": "discrete",
+  "base_key": "rx-7600",
+  "hwindex_id": "rx-7600",
+  "price_eligible": true,
+  "aliases": [
+   "RX 7600 8GB",
+   "Radeon RX 7600 8 GB (gfx1102)",
+   "rx-7600"
+  ],
+  "reports_count": 2,
+  "latest_report_at": "2026-10-28"
+ },
+ {
   "id": "rx-7600-xt-16g",
   "name": "RX 7600 XT 16GB",
   "vendor": "AMD",
@@ -1260,10 +1490,11 @@
   "price_eligible": true,
   "aliases": [
    "AMD Radeon RX 7600 XT",
+   "RX 7600 XT 16 GB (gfx1102)",
    "RX 7600 XT 16GB",
    "rx-7600-xt"
   ],
-  "reports_count": 1,
+  "reports_count": 3,
   "latest_report_at": "2026-11-28"
  },
  {
@@ -1328,11 +1559,12 @@
   "hwindex_id": "rx-7900-gre",
   "price_eligible": true,
   "aliases": [
+   "RX 7900 GRE",
    "RX 7900 GRE 16GB",
    "rx-7900-gre"
   ],
-  "reports_count": 1,
-  "latest_report_at": "2026-10-04"
+  "reports_count": 5,
+  "latest_report_at": "2026-11-28"
  },
  {
   "id": "rx-7900-xt-20g",
@@ -1346,11 +1578,12 @@
   "aliases": [
    "AMD RX 7900 XT",
    "AMD Radeon RX 7900 XT",
+   "RX 7900 XT",
    "RX 7900 XT 20GB",
    "rx-7900-xt"
   ],
-  "reports_count": 12,
-  "latest_report_at": "2026-11-24"
+  "reports_count": 19,
+  "latest_report_at": "2026-12-03"
  },
  {
   "id": "rx-7900-xtx-24g",
@@ -1364,10 +1597,11 @@
   "aliases": [
    "AMD Radeon RX 7900 XTX",
    "RX 7900 XTX",
+   "RX 7900 XTX (gfx1100)",
    "RX 7900 XTX 24GB",
    "rx-7900-xtx"
   ],
-  "reports_count": 46,
+  "reports_count": 59,
   "latest_report_at": "2026-11-22"
  },
  {
@@ -1380,12 +1614,13 @@
   "hwindex_id": "rx-9060-xt",
   "price_eligible": true,
   "aliases": [
+   "AMD Radeon RX 9060 XT (gfx1200)",
    "RX 9060 XT",
    "RX 9060 XT 16GB",
    "rx-9060-xt"
   ],
-  "reports_count": 8,
-  "latest_report_at": "2026-11-02"
+  "reports_count": 10,
+  "latest_report_at": "2026-11-14"
  },
  {
   "id": "rx-9070-16g",
@@ -1398,11 +1633,12 @@
   "price_eligible": true,
   "aliases": [
    "AMD Radeon RX 9070",
+   "RX 9070 (non-XT)",
    "RX 9070 16GB",
    "Radeon RX 9070",
    "rx-9070"
   ],
-  "reports_count": 7,
+  "reports_count": 8,
   "latest_report_at": "2026-11-08T01:08:49Z"
  },
  {
@@ -1415,11 +1651,12 @@
   "hwindex_id": "rx-9070-xt",
   "price_eligible": true,
   "aliases": [
+   "AMD Radeon RX 9070 XT",
    "RX 9070 XT",
    "RX 9070 XT 16GB",
    "rx-9070-xt"
   ],
-  "reports_count": 13,
+  "reports_count": 15,
   "latest_report_at": "2026-11-30"
  },
  {
@@ -1453,11 +1690,12 @@
   "price_eligible": true,
   "aliases": [
    "Tesla P40",
+   "Tesla P40 22 GB",
    "Tesla P40 24GB",
    "tesla-p40"
   ],
-  "reports_count": 4,
-  "latest_report_at": "2026-11-21"
+  "reports_count": 10,
+  "latest_report_at": "2026-12-03"
  },
  {
   "id": "tesla-pg500-216-32g",
@@ -1520,13 +1758,14 @@
   "price_eligible": true,
   "aliases": [
    "Tesla V100 32GB",
+   "Tesla V100 SXM2 32GB",
    "Tesla V100-32G",
    "Tesla V100-PCIE-32GB",
    "Tesla V100-SXM2-32GB",
    "tesla-v100"
   ],
-  "reports_count": 13,
-  "latest_report_at": "2026-11-20"
+  "reports_count": 23,
+  "latest_report_at": "2026-12-03"
  },
  {
   "id": "titan-rtx-24g",
@@ -1544,5 +1783,21 @@
   ],
   "reports_count": 4,
   "latest_report_at": "2026-11-24"
+ },
+ {
+  "id": "v100",
+  "name": "V100",
+  "vendor": "NVIDIA",
+  "vram_gb": null,
+  "category": "discrete",
+  "base_key": "v100",
+  "hwindex_id": null,
+  "price_eligible": false,
+  "aliases": [
+   "V100",
+   "v100"
+  ],
+  "reports_count": 6,
+  "latest_report_at": "2026-12-01"
  }
 ]
