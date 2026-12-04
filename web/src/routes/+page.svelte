@@ -92,6 +92,7 @@
   type ModelClass = (typeof modelClasses)[number];
   let modelClass: ModelClass = 'qwen3.8-flash-next';
   let quant = 'all';
+  let prefillCase = '4k';
   let residencyFilter: 'valid' | 'all' | Residency = 'valid';
   let ramFilter = 'all';
   let vendor = 'all';
@@ -112,6 +113,7 @@
   let selectedConfig: Config | null = null;
 
   const tabs: Tab[] = ['overview', 'cards', 'configs', 'value', 'reports', 'methodology'];
+  const prefillCaseOrder = ['4k', '8k', '16k', '32k', '2k', '128k'];
   const residencyOrder: Residency[] = [
     'resident',
     'ram_resident',
@@ -255,7 +257,7 @@
     const decode = entry.config.decode;
     const prefill = entry.config.prefill;
     if (!decode || !prefill) return null;
-    if (decode.case !== 'short' || prefill.case !== '4k') return null;
+    if (decode.case !== 'short' || prefill.case !== effectivePrefillCase) return null;
     if (decode.median <= 0 || prefill.median <= 0) return null;
     return Math.pow(prefill.median, 0.6) * Math.pow(decode.median, 0.4);
   }
@@ -318,7 +320,7 @@
       `Decode ${speed(entry.config.decode?.median)}${entry.config.decode ? ` (${caseLabel(entry.config.decode.case)})` : ''}`,
       `Prefill ${speed(entry.config.prefill?.median)}${entry.config.prefill ? ` (${caseLabel(entry.config.prefill.case)})` : ''}`,
       index != null
-        ? `Speed index ${num.format(index)}/100 = 4K prefill^0.6 × short decode^0.4, normalized to the fastest configuration in this slice (60% prefill / 40% decode)`
+        ? `Speed index ${num.format(index)}/100 = ${caseLabel(effectivePrefillCase)} prefill^0.6 × short decode^0.4, normalized to the fastest configuration in this slice (60% prefill / 40% decode)`
         : 'Speed index unavailable; needs both decode and prefill'
     ];
     if (priceEur) {
@@ -370,12 +372,14 @@
     modelClass = value as ModelClass;
     const quants = classQuants(value);
     quant = value === 'qwen3.8-flash-next' ? 'all' : (quants[0] ?? 'all');
+    prefillCase = '4k';
     residencyFilter = 'valid';
     ramFilter = 'all';
   }
 
   function setQuant(value: string): void {
     quant = value;
+    if (value !== 'all') prefillCase = '4k';
     const pool =
       value === 'all'
         ? normalizedEntries
@@ -395,6 +399,7 @@
     query = '';
     modelClass = 'qwen3.8-flash-next';
     quant = 'all';
+    prefillCase = '4k';
     residencyFilter = 'valid';
     ramFilter = 'all';
     vendor = 'all';
@@ -678,9 +683,31 @@
   );
 
   $: quantOptions = allEntries.length ? quantOptionsFor(modelClass) : [];
+  $: prefillCaseOptions = [
+    ...new Set(
+      normalizedEntries
+        .map((entry) => entry.config.prefill?.case)
+        .filter((value): value is string => Boolean(value))
+    )
+  ].sort(
+    (left, right) => prefillCaseOrder.indexOf(left) - prefillCaseOrder.indexOf(right)
+  );
+  $: effectivePrefillCase = prefillCaseOptions.includes(prefillCase)
+    ? prefillCase
+    : (prefillCaseOptions[0] ?? '4k');
+  $: prefillCaseCounts = Object.fromEntries(
+    prefillCaseOptions.map((caseName) => [
+      caseName,
+      normalizedEntries.filter((entry) => entry.config.prefill?.case === caseName).length
+    ])
+  ) as Record<string, number>;
   $: activeEntries =
     quant === 'all'
-      ? normalizedEntries
+      ? normalizedEntries.filter(
+          (entry) =>
+            !entry.config.prefill ||
+            entry.config.prefill.case === effectivePrefillCase
+        )
       : allEntries.filter((entry) => entry.config.quant === quant);
   $: residencyOptions = residencyOptionsIn(activeEntries);
   $: ramOptions = [
@@ -709,7 +736,7 @@
   $: chartEntries = filteredEntries.filter(
     (entry) =>
       entry.config.decode?.case === 'short' &&
-      entry.config.prefill?.case === '4k'
+      entry.config.prefill?.case === effectivePrefillCase
   );
   $: pricedEntries = filteredEntries.filter(
     (entry) =>
@@ -1441,6 +1468,21 @@
           {/each}
         </select>
 
+        {#if quant === 'all' && prefillCaseOptions.length}
+          <span class="toolbar-label">Context</span>
+          <select
+            class="select"
+            value={effectivePrefillCase}
+            on:change={(event) => (prefillCase = event.currentTarget.value)}
+            aria-label="Prefill context"
+            title="Compare cards at the same measured prefill context"
+          >
+            {#each prefillCaseOptions as option}
+              <option value={option}>{caseLabel(option)} prefill · {prefillCaseCounts[option] ?? 0}</option>
+            {/each}
+          </select>
+        {/if}
+
         <span class="toolbar-label">Residency</span>
         <select
           class="select"
@@ -1579,7 +1621,7 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Fastest GPUs</h2>
-              <p class="panel-sub">Ranked by a raw speed index: <code>prefill^0.6 × decode^0.4</code>, using <strong>short decode and 4K prefill</strong> only, scaled so the fastest card in this slice is 100. This uses no cross-group combo percentiles and never mixes 4K with 16K prefill. The default valid slice excludes low-RAM and oversized runs; select All classes to include them. Estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
+              <p class="panel-sub">Ranked by a raw speed index: <code>prefill^0.6 × decode^0.4</code>, using <strong>short decode and {caseLabel(effectivePrefillCase)} prefill</strong> only, scaled so the fastest card in this slice is 100. This uses no cross-group combo percentiles and never mixes prefill contexts. The default valid slice excludes low-RAM and oversized runs; select All classes to include them. Estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
             </div>
             <span class="badge accent">60% prefill / 40% decode</span>
           </div>
@@ -2124,11 +2166,12 @@
         </p>
         <p>
           <strong>Fastest GPUs</strong> does not use the combo index. It ranks only configurations that
-          have both <strong>short decode and 4K prefill</strong> by a raw speed index
-          <code>4K prefill^0.6 × short decode^0.4</code>, normalized so the fastest card in the current
-          slice is 100. The 60% prefill / 40% decode weighting matches the combo weights, but the raw
-          speed index is comparable across residency and RAM groups because it does not use within-group
-          percentiles and never mixes 4K with 16K prefill.
+          have both <strong>short decode and the selected prefill context</strong> by a raw speed index
+          <code>&lt;context&gt; prefill^0.6 × short decode^0.4</code>, normalized so the fastest card in
+          the current slice is 100. The 60% prefill / 40% decode weighting matches the combo weights, but
+          the raw speed index is comparable across residency and RAM groups because it does not use
+          within-group percentiles and never mixes contexts. The Context selector offers 4K by default
+          and 8K/16K/32K/128K where measured.
         </p>
         <p>
           A decode-only probe is flagged as an outlier and excluded from configuration aggregation when it
@@ -2151,11 +2194,14 @@
           (50 GB). Exact IQ3_S measurements are used unchanged. When a card has measurements around the
           reference size, decode and prefill are log-linearly interpolated between them. For cards measured
           on only one side, decode is projected with the class-wide median speed-versus-size slope and
-          prefill keeps its measured value. Normalized comparisons use <strong>short decode and 4K
-          prefill</strong>; a report measured only at 16K prefill keeps no normalized prefill rather than
-          being compared against 4K values. Exact aggregates use a recency-weighted median (90-day
-          half-life), not a simple average. Estimated points are hollow and marked “est.”; the tooltip
-          lists the source quant or quants.
+          prefill keeps its measured value. Normalized comparisons use <strong>short decode and one
+          selected prefill context</strong>; the Context selector defaults to 4K and offers 8K/16K/32K/128K
+          where measured. A card without the selected context stays out of that comparison rather than
+          being compared against a different context. Exact aggregates use a recency-weighted median
+          (90-day half-life), not a simple average. Estimated points are hollow and marked “est.”; the
+          tooltip lists the source quant or quants. <strong>IQ3_S in this normalized view is the
+          comparison baseline, not a recommendation to use the ISTA IQ3_S file.</strong> Unsloth
+          UD-IQ3_XXS is a separate pack and remains available as an exact measured configuration.
         </p>
         <p>
           This is cross-quant normalization, not cross-class or cross-residency interpolation. Model
@@ -2264,8 +2310,14 @@
                 <td class="small">{config.quant}</td>
                 <td class="small">{residencyLabel(config.residency)}</td>
                 <td class="small">{config.ram_bucket ?? '—'}</td>
-                <td class="num">{config.decode ? speed(config.decode.median) : '—'}</td>
-                <td class="num">{config.prefill ? speed(config.prefill.median) : '—'}</td>
+                <td class="num">
+                  {config.decode ? speed(config.decode.median) : '—'}
+                  {#if config.decode}<span class="muted small"> · {caseLabel(config.decode.case)}</span>{/if}
+                </td>
+                <td class="num">
+                  {config.prefill ? speed(config.prefill.median) : '—'}
+                  {#if config.prefill}<span class="muted small"> · {caseLabel(config.prefill.case)}</span>{/if}
+                </td>
                 <td class="num">{config.combo ? num.format(config.combo.score) : '—'}</td>
                 <td class="num">{config.n_reports}</td>
               </tr>

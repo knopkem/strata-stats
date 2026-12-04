@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from strata_stats.benchmark.aggregate import (
     REFERENCE_EXPERT_GB,
+    _build_configs,
     _metric_points,
     _normalized_configs,
     _quant_slopes,
@@ -151,6 +152,38 @@ def test_normalizes_one_sided_decode_or_prefill() -> None:
     assert normalized[0]["case_key"] == "decode_none|prefill_4k"
 
 
+def test_build_configs_keeps_each_measured_prefill_context() -> None:
+    observation = Observation(
+        id="multi-context",
+        source_url="https://example.test",
+        title="test",
+        gpu_key="rx-7900-xt-20g",
+        gpu_name="RX 7900 XT 20GB",
+        model="Qwen3.8-Flash-Next",
+        quant="IQ3_S",
+        measurements={
+            "decode_short": Measurement(value=86.8, case="short"),
+            "prefill_4k": Measurement(value=1683, case="4k"),
+            "prefill_16k": Measurement(value=3019, case="16k"),
+            "prefill_32k": Measurement(value=2832, case="32k"),
+        },
+    )
+    configs = _build_configs(
+        [observation],
+        Settings(raw={"aggregation": {"half_life_days": 90}}),
+        datetime(2026, 12, 1, tzinfo=UTC).date(),
+    )
+    by_case = {config["case_key"]: config for config in configs}
+    assert set(by_case) == {
+        "decode_short|prefill_4k",
+        "decode_short|prefill_16k",
+        "decode_short|prefill_32k",
+    }
+    assert by_case["decode_short|prefill_4k"]["prefill"]["median"] == 1683
+    assert by_case["decode_short|prefill_16k"]["prefill"]["median"] == 3019
+    assert by_case["decode_short|prefill_32k"]["prefill"]["median"] == 2832
+
+
 def test_exact_reference_quant_beats_other_quants_in_same_group() -> None:
     target = config("IQ3_S", REFERENCE_EXPERT_GB, 86.8, 1683)
     higher = config("UD-Q5_K_XL", 92, 16.2, 226)
@@ -162,14 +195,18 @@ def test_exact_reference_quant_beats_other_quants_in_same_group() -> None:
     assert normalized[0]["source_quants"] == ["IQ3_S"]
 
 
-def test_normalized_configs_require_canonical_context_cases() -> None:
-    mixed = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 3540)
-    mixed["prefill"] = {**mixed["prefill"], "case": "16k"}
-    normalized = _normalized_configs([mixed], {})
-    assert len(normalized) == 1
-    assert normalized[0]["decode"]["median"] == 90
-    assert normalized[0]["prefill"] is None
-    assert normalized[0]["case_key"] == "decode_short|prefill_none"
+def test_normalized_configs_keep_each_prefill_context() -> None:
+    four_k = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 1683)
+    sixteen_k = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 3019)
+    sixteen_k["prefill"] = {**sixteen_k["prefill"], "case": "16k"}
+    normalized = _normalized_configs([four_k, sixteen_k], {})
+    assert len(normalized) == 2
+    assert {row["prefill"]["case"] for row in normalized} == {"4k", "16k"}
+    assert {row["decode"]["case"] for row in normalized} == {"short"}
+    assert {row["case_key"] for row in normalized} == {
+        "decode_short|prefill_4k",
+        "decode_short|prefill_16k",
+    }
 
 
 def test_normalized_configs_keep_other_decode_cases_visible() -> None:

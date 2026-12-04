@@ -39,6 +39,7 @@ PREFILL_CASES = [
 # outlier when it is simply a different measurement point.
 REFERENCE_DECODE_CASE = "short"
 REFERENCE_PREFILL_CASE = "4k"
+NORMALIZED_PREFILL_CASES = [key.split("_", 1)[1] for key in PREFILL_CASES]
 TIER_WEIGHTS = {
     "standard": 1.0,
     "community": 0.8,
@@ -487,71 +488,93 @@ def _normalized_configs(
         _, decode_points = _metric_points(group, "decode", REFERENCE_DECODE_CASE)
         if not decode_points:
             # Keep cards that only have another decode context visible, but
-            # they stay out of the canonical short/4K comparison chart.
+            # they stay out of the short-decode comparison chart.
             _, decode_points = _metric_points(group, "decode")
-        _, prefill_points = _metric_points(group, "prefill", REFERENCE_PREFILL_CASE)
-        if not decode_points and not prefill_points:
-            continue
-        decode = prefill = None
-        decode_estimated = prefill_estimated = False
+        decode = None
+        decode_estimated = False
         decode_sources: list[str] = []
-        prefill_sources: list[str] = []
         if decode_points:
             decode, decode_estimated, decode_sources = _project_metric(
                 decode_points, "decode", projection_weights, slopes
             )
-        if prefill_points:
-            prefill, prefill_estimated, prefill_sources = _project_metric(
-                prefill_points, "prefill", projection_weights, slopes
+
+        prefill_cases: list[tuple[str | None, list[dict[str, Any]]]] = []
+        for prefill_case in NORMALIZED_PREFILL_CASES:
+            _, points = _metric_points(group, "prefill", prefill_case)
+            if points:
+                prefill_cases.append((prefill_case, points))
+        if not decode_points and not prefill_cases:
+            continue
+        if not prefill_cases:
+            prefill_cases.append((None, []))
+
+        for _prefill_case, prefill_points in prefill_cases:
+            prefill = None
+            prefill_estimated = False
+            prefill_sources: list[str] = []
+            if prefill_points:
+                prefill, prefill_estimated, prefill_sources = _project_metric(
+                    prefill_points, "prefill", projection_weights, slopes
+                )
+            used = {
+                id(point["config"]): point["config"]
+                for point in [*decode_points, *prefill_points]
+            }
+            ram_values = [
+                config["ram_gb"] for config in used.values() if config.get("ram_gb")
+            ]
+            latest = max(
+                (str(config.get("latest_report_at") or "") for config in used.values()),
+                default="",
             )
-        used = {id(point["config"]): point["config"] for point in [*decode_points, *prefill_points]}
-        ram_values = [config["ram_gb"] for config in used.values() if config.get("ram_gb")]
-        latest = max(
-            (str(config.get("latest_report_at") or "") for config in used.values()),
-            default="",
-        )
-        quant_sources = sorted(set(decode_sources + prefill_sources))
-        used_weights = sorted(
-            {
-                str(config.get("weights") or "other")
-                for config in group
-                if str(config.get("quant")) in quant_sources
-            }
-        )
-        weights = used_weights[0] if len(used_weights) == 1 else "mixed"
-        case_key = (
-            f"decode_{decode['case'] if decode else 'none'}|"
-            f"prefill_{prefill['case'] if prefill else 'none'}"
-        )
-        normalized.append(
-            {
-                "key": (f"{model}|normalized|{REFERENCE_QUANT}|{residency}|{bucket}|{case_key}"),
-                "model": model,
-                "weights": weights,
-                "quant": REFERENCE_QUANT,
-                "residency": residency,
-                "ram_bucket": bucket,
-                "ram_gb": Counter(ram_values).most_common(1)[0][0] if ram_values else None,
-                "gpu_count": 1,
-                "expert_gb": REFERENCE_EXPERT_GB,
-                "decode": decode,
-                "prefill": prefill,
-                "combo": None,
-                "combo_n": 0,
-                "case_key": case_key,
-                "n_reports": sum(int(config.get("n_reports") or 0) for config in used.values()),
-                "latest_report_at": latest or None,
-                "source_ids": [
-                    source_id
-                    for config in used.values()
-                    for source_id in (config.get("source_ids") or [])
-                ],
-                "normalized": True,
-                "estimated": decode_estimated or prefill_estimated,
-                "reference_quant": REFERENCE_QUANT,
-                "source_quants": quant_sources,
-            }
-        )
+            quant_sources = sorted(set(decode_sources + prefill_sources))
+            used_weights = sorted(
+                {
+                    str(config.get("weights") or "other")
+                    for config in group
+                    if str(config.get("quant")) in quant_sources
+                }
+            )
+            weights = used_weights[0] if len(used_weights) == 1 else "mixed"
+            case_key = (
+                f"decode_{decode['case'] if decode else 'none'}|"
+                f"prefill_{prefill['case'] if prefill else 'none'}"
+            )
+            normalized.append(
+                {
+                    "key": (
+                        f"{model}|normalized|{REFERENCE_QUANT}|{residency}|{bucket}|{case_key}"
+                    ),
+                    "model": model,
+                    "weights": weights,
+                    "quant": REFERENCE_QUANT,
+                    "residency": residency,
+                    "ram_bucket": bucket,
+                    "ram_gb": (
+                        Counter(ram_values).most_common(1)[0][0] if ram_values else None
+                    ),
+                    "gpu_count": 1,
+                    "expert_gb": REFERENCE_EXPERT_GB,
+                    "decode": decode,
+                    "prefill": prefill,
+                    "combo": None,
+                    "combo_n": 0,
+                    "case_key": case_key,
+                    "n_reports": sum(
+                        int(config.get("n_reports") or 0) for config in used.values()
+                    ),
+                    "latest_report_at": latest or None,
+                    "source_ids": [
+                        source_id
+                        for config in used.values()
+                        for source_id in (config.get("source_ids") or [])
+                    ],
+                    "normalized": True,
+                    "estimated": decode_estimated or prefill_estimated,
+                    "reference_quant": REFERENCE_QUANT,
+                    "source_quants": quant_sources,
+                }
+            )
     return normalized
 
 
@@ -576,12 +599,36 @@ def _build_configs(
     for observation in observations:
         if observation.gpu_count != 1:
             continue
-        groups.setdefault(_config_key(observation), []).append(observation)
+        family = model_group(observation.model)
+        weights = weights_source(observation.model, observation.quant)
+        quant = normalize_quant(observation.quant)
+        residency = observation.residency or "unknown"
+        bucket = "resident" if residency == "resident" else ram_bucket(observation.ram_gb)
+        decode_key, _ = _pick_measurement(observation, DECODE_CASES)
+        prefill_keys = [
+            key
+            for key in PREFILL_CASES
+            if (measurement := observation.measurements.get(key))
+            and measurement.value > 0
+        ]
+        if not prefill_keys:
+            prefill_keys = [None]
+        for prefill_key in prefill_keys:
+            cases = f"{decode_key or 'none'}|{prefill_key or 'none'}"
+            key = (
+                f"{family}|{weights}|{quant}|{residency}|{bucket}|{cases}"
+            )
+            groups.setdefault(key, []).append(observation)
     configs: list[dict[str, Any]] = []
     for key, reports in groups.items():
         family, weights, quant, residency, bucket, cases = key.split("|", 5)
         decode = aggregate_metric(reports, DECODE_CASES, settings, today)
-        prefill = aggregate_metric(reports, PREFILL_CASES, settings, today)
+        prefill_key = cases.split("|", 1)[1]
+        prefill = (
+            aggregate_metric(reports, [prefill_key], settings, today)
+            if prefill_key != "none"
+            else None
+        )
         if not decode and not prefill:
             continue
         ram_values = [report.ram_gb for report in reports if report.ram_gb]
