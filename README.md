@@ -136,7 +136,7 @@ The combo index is a percentile score computed **only inside a group with at lea
 0.6 × percentile(prefill) + 0.4 × percentile(decode)
 ```
 
-A single configuration gets raw decode/prefill but no relative combo. The **Fastest GPUs** list is separate from the combo index: it ranks configurations that have both metrics by a raw speed index, `prefill^0.6 × decode^0.4`, normalized so the fastest card in the current slice is 100. This avoids comparing within-group combo percentiles across different residency or RAM groups. The **All cards** view normalizes each card to the IQ3_S-class expert footprint (50 GB): exact IQ3_S measurements are used unchanged; measurements around the reference are log-linearly interpolated; for single-sided measurements, decode is projected with the class-wide median speed-versus-size slope and prefill keeps its measured value. Estimated points are marked `est.` and list their source quants.
+A single configuration gets raw decode/prefill but no relative combo. The **Fastest GPUs** list is separate from the combo index: it ranks configurations that have both **short decode and 4K prefill** by a raw speed index, `4K prefill^0.6 × short decode^0.4`, normalized so the fastest card in the current slice is 100. This avoids comparing within-group combo percentiles across different residency or RAM groups, and it never mixes 4K with 16K prefill. The **All cards** view normalizes each card to the IQ3_S-class expert footprint (50 GB): exact IQ3_S measurements are used unchanged; measurements around the reference are log-linearly interpolated; for single-sided measurements, decode is projected with the class-wide median speed-versus-size slope and prefill keeps its measured value. The normalized comparison uses **short decode and 4K prefill** only, so a report measured only at 16K prefill is not compared against 4K rows. Estimated points are marked `est.` and list their source quants. Exact configuration aggregates use a recency-weighted median with a 90-day half-life and tier/confidence weights.
 
 The price/performance value is:
 
@@ -146,7 +146,7 @@ value = selected metric / (GPU sold price / 1000)
 
 Hover a best-value row or open a GPU detail to see the decode, prefill, combo, GPU price, and the exact division used. Outlier reports are excluded from these values.
 
-This is cross-quant normalization, not cross-class or cross-residency interpolation. Model classes, residency classes, and RAM classes stay separate. Switching to a specific quant shows measured-only data; Coder, Gyro-S, and Gyro-M have one quant each. Context interpolation remains limited to measured short/decode and 4K/16K prefill cases.
+This is cross-quant normalization, not cross-class or cross-residency interpolation. Model classes, residency classes, and RAM classes stay separate. Switching to a specific quant shows measured-only data; Coder, Gyro-S, and Gyro-M have one quant each. Normalized comparisons use short decode and 4K prefill; 16K prefill remains available in measured configurations but is never compared directly with 4K values.
 
 ## Price method
 

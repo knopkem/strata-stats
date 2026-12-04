@@ -252,10 +252,12 @@
   }
 
   function rawSpeed(entry: Entry): number | null {
-    const decode = entry.config.decode?.median;
-    const prefill = entry.config.prefill?.median;
-    if (decode == null || prefill == null || decode <= 0 || prefill <= 0) return null;
-    return Math.pow(prefill, 0.6) * Math.pow(decode, 0.4);
+    const decode = entry.config.decode;
+    const prefill = entry.config.prefill;
+    if (!decode || !prefill) return null;
+    if (decode.case !== 'short' || prefill.case !== '4k') return null;
+    if (decode.median <= 0 || prefill.median <= 0) return null;
+    return Math.pow(prefill.median, 0.6) * Math.pow(decode.median, 0.4);
   }
 
   function speedIndexValue(entry: Entry): number | null {
@@ -316,7 +318,7 @@
       `Decode ${speed(entry.config.decode?.median)}${entry.config.decode ? ` (${caseLabel(entry.config.decode.case)})` : ''}`,
       `Prefill ${speed(entry.config.prefill?.median)}${entry.config.prefill ? ` (${caseLabel(entry.config.prefill.case)})` : ''}`,
       index != null
-        ? `Speed index ${num.format(index)}/100 = prefill^0.6 × decode^0.4, normalized to the fastest configuration in this slice (60% prefill / 40% decode)`
+        ? `Speed index ${num.format(index)}/100 = 4K prefill^0.6 × short decode^0.4, normalized to the fastest configuration in this slice (60% prefill / 40% decode)`
         : 'Speed index unavailable; needs both decode and prefill'
     ];
     if (priceEur) {
@@ -1575,7 +1577,7 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Fastest GPUs</h2>
-              <p class="panel-sub">Ranked by a raw speed index: <code>prefill^0.6 × decode^0.4</code>, scaled so the fastest card in this slice is 100. This uses no cross-group combo percentiles. Only configurations with both decode and prefill qualify. Estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
+              <p class="panel-sub">Ranked by a raw speed index: <code>prefill^0.6 × decode^0.4</code>, using <strong>short decode and 4K prefill</strong> only, scaled so the fastest card in this slice is 100. This uses no cross-group combo percentiles and never mixes 4K with 16K prefill. Estimated points are marked. {fastest.length} GPUs · {fastestSamples} configurations; best configuration per GPU. Price is not required here. Scroll.</p>
             </div>
             <span class="badge accent">60% prefill / 40% decode</span>
           </div>
@@ -2108,10 +2110,11 @@
         </p>
         <p>
           <strong>Fastest GPUs</strong> does not use the combo index. It ranks only configurations that
-          have both decode and prefill by a raw speed index
-          <code>prefill^0.6 × decode^0.4</code>, normalized so the fastest card in the current slice is
-          100. The 60% prefill / 40% decode weighting matches the combo weights, but the raw speed index
-          is comparable across residency and RAM groups because it does not use within-group percentiles.
+          have both <strong>short decode and 4K prefill</strong> by a raw speed index
+          <code>4K prefill^0.6 × short decode^0.4</code>, normalized so the fastest card in the current
+          slice is 100. The 60% prefill / 40% decode weighting matches the combo weights, but the raw
+          speed index is comparable across residency and RAM groups because it does not use within-group
+          percentiles and never mixes 4K with 16K prefill.
         </p>
         <p>
           A decode-only probe is flagged as an outlier and excluded from configuration aggregation when it
@@ -2134,7 +2137,10 @@
           (50 GB). Exact IQ3_S measurements are used unchanged. When a card has measurements around the
           reference size, decode and prefill are log-linearly interpolated between them. For cards measured
           on only one side, decode is projected with the class-wide median speed-versus-size slope and
-          prefill keeps its measured value. Estimated points are hollow and marked “est.”; the tooltip
+          prefill keeps its measured value. Normalized comparisons use <strong>short decode and 4K
+          prefill</strong>; a report measured only at 16K prefill keeps no normalized prefill rather than
+          being compared against 4K values. Exact aggregates use a recency-weighted median (90-day
+          half-life), not a simple average. Estimated points are hollow and marked “est.”; the tooltip
           lists the source quant or quants.
         </p>
         <p>

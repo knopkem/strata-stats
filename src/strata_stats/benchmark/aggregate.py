@@ -34,6 +34,11 @@ PREFILL_CASES = [
     "prefill_2k",
     "prefill_128k",
 ]
+# The normalized all-cards view must compare the same context cases. Mixing
+# 4K and 16K prefill (or short and 16K decode) makes a report look like an
+# outlier when it is simply a different measurement point.
+REFERENCE_DECODE_CASE = "short"
+REFERENCE_PREFILL_CASE = "4k"
 TIER_WEIGHTS = {
     "standard": 1.0,
     "community": 0.8,
@@ -330,13 +335,15 @@ def _point_quality(point: dict[str, Any]) -> tuple[int, float, int, str]:
 
 
 def _metric_points(
-    configs: list[dict[str, Any]], metric: str
+    configs: list[dict[str, Any]], metric: str, case: str | None = None
 ) -> tuple[str | None, list[dict[str, Any]]]:
-    available = {config[metric]["case"] for config in configs if config.get(metric)}
-    priority = [
-        key.split("_", 1)[1] for key in (DECODE_CASES if metric == "decode" else PREFILL_CASES)
-    ]
-    case = next((value for value in priority if value in available), None)
+    if case is None:
+        available = {config[metric]["case"] for config in configs if config.get(metric)}
+        priority = [
+            key.split("_", 1)[1]
+            for key in (DECODE_CASES if metric == "decode" else PREFILL_CASES)
+        ]
+        case = next((value for value in priority if value in available), None)
     if case is None:
         return None, []
     by_size: dict[float, dict[str, Any]] = {}
@@ -367,7 +374,12 @@ def _quant_slopes(gpus: list[dict[str, Any]]) -> dict[tuple[str, str], float]:
             if model != "qwen3.8-flash-next":
                 continue
             for metric in NORMALIZED_METRICS:
-                _, points = _metric_points(group, metric)
+                case = (
+                    REFERENCE_DECODE_CASE
+                    if metric == "decode"
+                    else REFERENCE_PREFILL_CASE
+                )
+                _, points = _metric_points(group, metric, case)
                 for index, left in enumerate(points):
                     for right in points[index + 1 :]:
                         delta = right["size"] - left["size"]
@@ -472,8 +484,8 @@ def _normalized_configs(
             continue
         weight_sources = sorted({str(config.get("weights") or "other") for config in group})
         projection_weights = weight_sources[0] if len(weight_sources) == 1 else "mixed"
-        _, decode_points = _metric_points(group, "decode")
-        _, prefill_points = _metric_points(group, "prefill")
+        _, decode_points = _metric_points(group, "decode", REFERENCE_DECODE_CASE)
+        _, prefill_points = _metric_points(group, "prefill", REFERENCE_PREFILL_CASE)
         if not decode_points and not prefill_points:
             continue
         decode = prefill = None

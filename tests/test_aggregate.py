@@ -151,6 +151,22 @@ def test_normalizes_one_sided_decode_or_prefill() -> None:
     assert normalized[0]["case_key"] == "decode_none|prefill_4k"
 
 
+def test_normalized_configs_require_canonical_context_cases() -> None:
+    mixed = config("IQ3_S", REFERENCE_EXPERT_GB, 90, 3540)
+    mixed["prefill"] = {**mixed["prefill"], "case": "16k"}
+    normalized = _normalized_configs([mixed], {})
+    assert len(normalized) == 1
+    assert normalized[0]["decode"]["median"] == 90
+    assert normalized[0]["prefill"] is None
+    assert normalized[0]["case_key"] == "decode_short|prefill_none"
+
+
+def test_normalized_configs_ignore_non_qwen_models() -> None:
+    other = config("Q4_K_M", REFERENCE_EXPERT_GB, 90, 3540)
+    other["model"] = "ornith"
+    assert _normalized_configs([other], {}) == []
+
+
 def test_quant_slopes_are_keyed_by_weights_source() -> None:
     slopes = _quant_slopes(
         [
