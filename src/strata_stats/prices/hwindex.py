@@ -178,6 +178,53 @@ def select_price(product: HwIndexProduct, min_sales: int = 3) -> SelectedPrice |
     return None
 
 
+# A flat trailing window has an average sale age of half the window. In a market
+# that moves several percent per week, the trailing median therefore describes a
+# price from roughly two weeks ago. Cap the extrapolation so a noisy or extreme
+# trend cannot produce an absurd estimate.
+TREND_CLAMP_PCT = 12.0
+ESTIMATE_CEILING_FACTOR = 1.35
+
+
+def trend_adjusted_price(
+    median: float,
+    p25: float | None,
+    p75: float | None,
+    trend_7d_pct: float | None,
+    window_days: int,
+    n: int,
+) -> dict[str, Any]:
+    """Estimate today's price from a trailing median and its weekly trend.
+
+    ``median`` is the trailing-window sold median; the returned
+    ``current_estimate`` projects it forward by the window's average sale age.
+    The estimate is clamped to the observed interquartile range (with headroom)
+    so it stays anchored to real sales.
+    """
+    lag_days = window_days / 2
+    if trend_7d_pct is None:
+        return {
+            "current_estimate": round(median, 2),
+            "estimate_basis": "median",
+            "lag_days": round(lag_days, 1),
+            "estimate_confidence": "low",
+        }
+
+    trend = max(-TREND_CLAMP_PCT, min(TREND_CLAMP_PCT, float(trend_7d_pct)))
+    estimate = median * (1 + trend / 100) ** (lag_days / 7)
+    if p25:
+        estimate = max(estimate, float(p25))
+    if p75:
+        estimate = min(estimate, float(p75) * ESTIMATE_CEILING_FACTOR)
+    confidence = "low" if n < 10 or abs(float(trend_7d_pct)) > 15 else "normal"
+    return {
+        "current_estimate": round(estimate, 2),
+        "estimate_basis": "trend_adjusted",
+        "lag_days": round(lag_days, 1),
+        "estimate_confidence": confidence,
+    }
+
+
 def load_registry(path: Path | None = None) -> list[dict[str, Any]]:
     path = path or (CONFIG_DIR / "gpus.yml")
     if not path.exists():
@@ -194,6 +241,7 @@ def update_prices(settings: Settings, force: bool = True) -> dict[str, Any]:
     index = build_index(products)
     registry = load_registry()
     min_sales = int(settings.prices.get("min_sales", 3))
+    window_days = int(settings.prices.get("window_days", 30))
     fetched_at = datetime.now(tz=UTC).isoformat(timespec="seconds")
 
     entries: dict[str, Any] = {}
@@ -219,6 +267,14 @@ def update_prices(settings: Settings, force: bool = True) -> dict[str, Any]:
             no_data.append(gpu_id)
             continue
         match_quality = "exact" if product.identity.vram_gb == gpu.get("vram_gb") else "model"
+        estimate = trend_adjusted_price(
+            selected.median,
+            product.p25_30,
+            product.p75_30,
+            product.trend_7_30,
+            window_days,
+            selected.n,
+        )
         entries[gpu_id] = {
             "gpu_id": gpu_id,
             "hwindex_id": product.product_id,
@@ -229,12 +285,13 @@ def update_prices(settings: Settings, force: bool = True) -> dict[str, Any]:
             "p25": product.p25_30,
             "p75": product.p75_30,
             "trend_7d_pct": product.trend_7_30,
+            **estimate,
             "data_quality": product.quality,
             "source_date": source_date,
             "source_url": product.url,
             "source_name": "HWIndex",
             "marketplace": "ebay_de",
-            "window_days": int(settings.prices.get("window_days", 30)),
+            "window_days": window_days,
             "attribution": CITATION.format(date=source_date),
             "match_quality": match_quality,
         }

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { asset } from '$app/paths';
   import Chart from '$lib/Chart.svelte';
-  import { caseLabel, num, price, priceTypeLabel, shortDate, speed } from '$lib/format';
+  import { caseLabel, num, price, priceDetail, priceNow, priceTypeLabel, shortDate, speed, trendLabel } from '$lib/format';
   import type {
     Benchmark,
     Config,
@@ -280,7 +280,7 @@
 
   function valuePer1000(entry: Entry, metric: MetricKey): number | null {
     const value = metricValue(entry, metric);
-    const euro = entry.gpu.price?.median;
+    const euro = priceNow(entry.gpu.price);
     if (value == null || !euro) return null;
     return value / (euro / 1000);
   }
@@ -290,7 +290,7 @@
   }
 
   function performanceExplanation(entry: Entry): string {
-    const priceEur = entry.gpu.price?.median;
+    const priceEur = priceNow(entry.gpu.price);
     const parts = [
       `Decode ${speed(entry.config.decode?.median)}${entry.config.decode ? ` (${caseLabel(entry.config.decode.case)})` : ''}`,
       `Prefill ${speed(entry.config.prefill?.median)}${entry.config.prefill ? ` (${caseLabel(entry.config.prefill.case)})` : ''}`,
@@ -300,7 +300,7 @@
     ];
     if (priceEur) {
       parts.push(
-        `GPU price ${price(priceEur)} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
+        `GPU price ${priceDetail(entry.gpu.price)}${trendLabel(entry.gpu.price?.trend_7d_pct) ? ` ${trendLabel(entry.gpu.price?.trend_7d_pct)}` : ''} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
       );
     } else {
       parts.push('No matched German used price');
@@ -314,7 +314,7 @@
   }
 
   function fastestExplanation(entry: Entry): string {
-    const priceEur = entry.gpu.price?.median;
+    const priceEur = priceNow(entry.gpu.price);
     const index = speedIndexValue(entry);
     const parts = [
       `Decode ${speed(entry.config.decode?.median)}${entry.config.decode ? ` (${caseLabel(entry.config.decode.case)})` : ''}`,
@@ -325,7 +325,7 @@
     ];
     if (priceEur) {
       parts.push(
-        `GPU price ${price(priceEur)} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
+        `GPU price ${priceDetail(entry.gpu.price)}${trendLabel(entry.gpu.price?.trend_7d_pct) ? ` ${trendLabel(entry.gpu.price?.trend_7d_pct)}` : ''} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
       );
     } else {
       parts.push('No matched German used price');
@@ -339,13 +339,13 @@
   }
 
   function valueExplanation(entry: Entry, metric: MetricKey): string {
-    const priceEur = entry.gpu.price?.median;
+    const priceEur = priceNow(entry.gpu.price);
     const metricVal = metricValue(entry, metric);
     const value = valuePer1000(entry, metric);
     const parts = [performanceExplanation(entry)];
     if (value != null && metricVal != null && priceEur) {
       parts.push(
-        `Value = ${num.format(metricVal)}${metric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} / 1000) = ${num.format(value)} ${valueUnit(metric)}`
+        `Value = ${num.format(metricVal)}${metric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} ${entry.gpu.price?.estimate_basis === 'trend_adjusted' ? 'est.' : 'sold'} / 1000) = ${num.format(value)} ${valueUnit(metric)}`
       );
     }
     return parts.join(' · ');
@@ -497,7 +497,7 @@
     if (key === 'vendor') return a.gpu.vendor.localeCompare(b.gpu.vendor) * direction;
     if (key === 'vram') return compareNumbers(a.gpu.vram_gb, b.gpu.vram_gb, direction);
     if (key === 'price') {
-      return compareNumbers(a.gpu.price?.median, b.gpu.price?.median, direction);
+      return compareNumbers(priceNow(a.gpu.price), priceNow(b.gpu.price), direction);
     }
     if (key === 'reports') return compareNumbers(a.gpu.reports_count, b.gpu.reports_count, direction);
     if (key === 'configs') return compareNumbers(a.configs, b.configs, direction);
@@ -537,7 +537,7 @@
       return (a.config.ram_bucket ?? '').localeCompare(b.config.ram_bucket ?? '') * direction;
     }
     if (key === 'price') {
-      return compareNumbers(a.gpu.price?.median, b.gpu.price?.median, direction);
+      return compareNumbers(priceNow(a.gpu.price), priceNow(b.gpu.price), direction);
     }
     if (key === 'n') return compareNumbers(a.gpu.price?.n, b.gpu.price?.n, direction);
     if (key === 'decode') {
@@ -633,14 +633,15 @@
       }</b>
       ${config.combo ? `<span style="color:#6b6458"> · ${config.combo_n} comparable configs</span>` : ''}<br/>
       used price <b style="color:#f3efe4">${
-        priceValue ? price(priceValue.median) : 'no data'
+        priceValue ? price(priceNow(priceValue)) : 'no data'
       }</b>
       ${priceValue ? `<span style="color:#6b6458"> · n=${priceValue.n} · ${shortDate(priceValue.source_date)}</span>` : ''}
+      ${priceValue?.estimate_basis === 'trend_adjusted' ? `<br/><span style="color:#6b6458;font-size:10px">est. from ${price(priceValue.median)} sold${trendLabel(priceValue.trend_7d_pct) ? ` · ${trendLabel(priceValue.trend_7d_pct)}` : ''}</span>` : ''}
     </div>`;
   }
 
   function valueTooltip(entry: Entry): string {
-    const priceEur = entry.gpu.price?.median;
+    const priceEur = priceNow(entry.gpu.price);
     const metricVal = metricValue(entry, valueMetric);
     const value = valuePer1000(entry, valueMetric);
     const base = tooltip(entry);
@@ -649,7 +650,7 @@
     }
     return `${base}<div style="margin-top:7px;padding-top:7px;border-top:1px solid #3a342b;font-size:11px;color:#c8d6e4">
       value <b style="color:#f3efe4">${num.format(value)}</b> ${valueUnit(valueMetric)}<br/>
-      <span style="color:#6b6458">${num.format(metricVal)}${valueMetric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} / 1000)</span>
+      <span style="color:#6b6458">${num.format(metricVal)}${valueMetric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} ${entry.gpu.price?.estimate_basis === 'trend_adjusted' ? 'est.' : 'sold'} / 1000)</span>
     </div>`;
   }
 
@@ -742,7 +743,7 @@
     (entry) =>
       entry.gpu.price &&
       metricValue(entry, valueMetric) != null &&
-      (!budget || entry.gpu.price.median <= budget)
+      (!budget || (priceNow(entry.gpu.price) ?? Infinity) <= budget)
   );
   $: pricedCount = filteredEntries.filter((entry) => entry.gpu.price).length;
   $: uniqueGpuCount = new Set(filteredEntries.map((entry) => entry.gpu.id)).size;
@@ -804,8 +805,8 @@
       left = comboValue(a) ?? -1;
       right = comboValue(b) ?? -1;
     } else if (sortKey === 'price') {
-      left = a.gpu.price?.median ?? Infinity;
-      right = b.gpu.price?.median ?? Infinity;
+      left = priceNow(a.gpu.price) ?? Infinity;
+      right = priceNow(b.gpu.price) ?? Infinity;
     } else {
       left = valuePer1000(a, valueMetric) ?? -1;
       right = valuePer1000(b, valueMetric) ?? -1;
@@ -934,7 +935,7 @@
     const groups = new Map<string, Entry[]>();
     for (const entry of entries) {
       if (valuePer1000(entry, metric) == null) continue;
-      if (cap && (entry.gpu.price?.median ?? Infinity) > cap) continue;
+      if (cap && (priceNow(entry.gpu.price) ?? Infinity) > cap) continue;
       groups.set(entry.gpu.id, [...(groups.get(entry.gpu.id) ?? []), entry]);
     }
     return [...groups.values()]
@@ -1134,7 +1135,7 @@
         itemStyle: { color },
         emphasis: { scale: 1.8, itemStyle: { borderColor: '#17130e', borderWidth: 1 } },
         data: items.map((entry) => ({
-          value: [entry.gpu.price!.median, metricValue(entry, metric)],
+          value: [priceNow(entry.gpu.price), metricValue(entry, metric)],
           entry,
           itemStyle: entry.config.estimated
             ? {
@@ -1149,7 +1150,7 @@
       const frontier: { entry: Entry; value: number }[] = [];
       let best = -Infinity;
       for (const entry of [...items].sort(
-        (a, b) => (a.gpu.price!.median ?? 0) - (b.gpu.price!.median ?? 0)
+        (a, b) => (priceNow(a.gpu.price) ?? 0) - (priceNow(b.gpu.price) ?? 0)
       )) {
         const value = metricValue(entry, metric);
         if (value == null) continue;
@@ -1166,7 +1167,7 @@
           symbol: 'none',
           silent: true,
           lineStyle: { color, width: 1.3, type: 'dashed', opacity: 0.75 },
-          data: frontier.map((point) => [point.entry.gpu.price!.median, point.value])
+          data: frontier.map((point) => [priceNow(point.entry.gpu.price), point.value])
         });
       }
     }
@@ -1194,7 +1195,7 @@
       },
       xAxis: {
         type: 'value',
-        name: 'GPU price · eBay.de sold (€)',
+        name: 'GPU price · current est. (€)',
         nameLocation: 'middle',
         nameGap: 34,
         nameTextStyle: { color: '#5d5548', fontSize: 11 },
@@ -1226,10 +1227,12 @@
       prices?.history
         .map((snapshot) => ({
           date: snapshot.source_date,
-          median: snapshot.gpus[gpu.id]?.median
+          median: snapshot.gpus[gpu.id]?.median,
+          estimate: snapshot.gpus[gpu.id]?.current_estimate ?? null
         }))
         .filter((point) => point.median != null) ?? [];
     if (points.length < 2) return null;
+    const hasEstimate = points.some((point) => point.estimate != null);
     return {
       backgroundColor: 'transparent',
       textStyle: { fontFamily: 'IBM Plex Mono, SFMono-Regular, Menlo, monospace' },
@@ -1240,8 +1243,12 @@
         borderColor: '#17130e',
         borderWidth: 1,
         textStyle: { color: '#d6ccba', fontSize: 11 },
-        formatter: (params: any) =>
-          `${params[0]?.axisValue}<br/><b>${price(params[0]?.value)}</b> · eBay.de sold`
+        formatter: (params: any) => {
+          const rows = (Array.isArray(params) ? params : [params])
+            .map((item: any) => `${item.marker} ${item.seriesName}: <b>${price(item.value)}</b>`)
+            .join('<br/>');
+          return `${params[0]?.axisValue}<br/>${rows}`;
+        }
       },
       xAxis: {
         type: 'category',
@@ -1261,6 +1268,7 @@
       },
       series: [
         {
+          name: 'sold (30d)',
           type: 'line',
           data: points.map((point) => point.median),
           smooth: true,
@@ -1268,7 +1276,20 @@
           lineStyle: { color: '#cf4a1f', width: 2 },
           itemStyle: { color: '#cf4a1f' },
           areaStyle: { color: 'rgba(207, 74, 31, 0.12)' }
-        }
+        },
+        ...(hasEstimate
+          ? [
+              {
+                name: 'current est.',
+                type: 'line',
+                data: points.map((point) => point.estimate),
+                smooth: true,
+                symbolSize: 5,
+                lineStyle: { color: '#2f6f8f', width: 1.6, type: 'dashed' },
+                itemStyle: { color: '#2f6f8f' }
+              }
+            ]
+          : [])
       ]
     };
   }
@@ -1415,7 +1436,7 @@
         </div>
         <div class="freshness-row">
           <span>Prices</span>
-          <strong>eBay.de sold · 30 days ending {shortDate(currentPriceDate())}</strong>
+          <strong>eBay.de sold · 30 days ending {shortDate(currentPriceDate())} · value on trend-adjusted estimate</strong>
         </div>
         <div class="freshness-row">
           <span>Value coverage</span>
@@ -1599,7 +1620,7 @@
                       <span class="rank-meta">
                         {residencyLabel(row.entry.config.residency)}
                         {row.entry.config.ram_bucket ? ` · ${row.entry.config.ram_bucket}` : ''}
-                        · {price(row.entry.gpu.price?.median)} · n={row.entry.gpu.price?.n ?? '—'}
+                        · {priceDetail(row.entry.gpu.price)} · n={row.entry.gpu.price?.n ?? '—'}
                         · {row.entry.config.quant}{row.entry.config.estimated ? ' est.' : ''}
                         {#if row.count > 1} · best of {row.count} configs{/if}
                       </span>
@@ -1756,7 +1777,7 @@
                   <td class="name">{row.gpu.name}</td>
                   <td class="small">{row.gpu.vendor}</td>
                   <td class="num">{row.gpu.vram_gb ? `${row.gpu.vram_gb} GB` : '—'}</td>
-                  <td class="num">{row.gpu.price ? price(row.gpu.price.median) : '—'}</td>
+                  <td class="num" title={row.gpu.price ? priceDetail(row.gpu.price) : ''}>{row.gpu.price ? price(priceNow(row.gpu.price)) : '—'}</td>
                   <td class="num">
                     {row.gpu.reports_count}
                     {#if row.multiGpu}<span class="muted small"> · {row.multiGpu} multi</span>{/if}
@@ -1861,7 +1882,7 @@
                     {#if entry.config.prefill}<span class="muted small"> · {caseLabel(entry.config.prefill.case)}</span>{/if}
                   </td>
                   <td class="num">{comboValue(entry) != null ? num.format(comboValue(entry)!) : '—'}</td>
-                  <td class="num">{entry.gpu.price ? price(entry.gpu.price.median) : '—'}</td>
+                  <td class="num" title={entry.gpu.price ? priceDetail(entry.gpu.price) : ''}>{entry.gpu.price ? price(priceNow(entry.gpu.price)) : '—'}</td>
                   <td class="num value-hint" title={valueExplanation(entry, valueMetric)}>{valuePer1000(entry, valueMetric) != null ? num.format(valuePer1000(entry, valueMetric)!) : '—'}</td>
                 </tr>
               {/each}
@@ -1941,7 +1962,7 @@
                     <span class="rank-meta">
                       {residencyLabel(row.entry.config.residency)}
                       {row.entry.config.ram_bucket ? ` · ${row.entry.config.ram_bucket}` : ''}
-                      · {price(row.entry.gpu.price?.median)} · {row.entry.config.quant}
+                      · {priceDetail(row.entry.gpu.price)} · {row.entry.config.quant}
                       {row.entry.config.estimated ? ' est.' : ''}
                       {#if row.count > 1} · best of {row.count} configs{/if}
                     </span>
@@ -2016,7 +2037,7 @@
                   </td>
                   <td class="small">{residencyLabel(entry.config.residency)}</td>
                   <td class="small">{entry.config.ram_bucket ?? '—'}</td>
-                  <td class="num">{price(entry.gpu.price?.median)}</td>
+                  <td class="num" title={entry.gpu.price ? priceDetail(entry.gpu.price) : ''}>{price(priceNow(entry.gpu.price))}</td>
                   <td class="num muted">{entry.gpu.price?.n ?? '—'}</td>
                   <td class="num">
                     {entry.config.decode ? speed(entry.config.decode.median) : '—'}
@@ -2369,12 +2390,12 @@
             </div>
             <div class="value-formula">
               {num.format(metricValue(drawerEntry, valueMetric) ?? 0)}{valueMetric === 'combo' ? ' combo pts' : ' tok/s'}
-              ÷ ({price(drawerEntry.gpu.price?.median)} / 1000)
+              ÷ ({price(priceNow(drawerEntry.gpu.price))} {drawerEntry.gpu.price?.estimate_basis === 'trend_adjusted' ? 'est.' : 'sold'} / 1000)
               = {num.format(valuePer1000(drawerEntry, valueMetric)!)}
             </div>
             <div class="value-note">
               {priceTypeLabel(drawerEntry.gpu.price?.price_type)} · n={drawerEntry.gpu.price?.n ?? '—'} ·
-              {shortDate(drawerEntry.gpu.price?.source_date)} · GPU-only price.
+              {shortDate(drawerEntry.gpu.price?.source_date)} · GPU-only price{drawerEntry.gpu.price?.estimate_basis === 'trend_adjusted' ? ` · estimate from ${price(drawerEntry.gpu.price?.median)} sold` : ''}.
             </div>
           {:else}
             <div class="note" style="margin:0">No matched German used price for this configuration, so no value score.</div>
@@ -2393,9 +2414,14 @@
       {#if selectedGpu.price}
         <div class="stat-grid">
           <div class="stat">
+            <div class="stat-label">Current estimate</div>
+            <div class="stat-value">{price(priceNow(selectedGpu.price))}</div>
+            <div class="stat-note">{trendLabel(selectedGpu.price.trend_7d_pct) || 'flat trend'} · {selectedGpu.price.estimate_basis === 'trend_adjusted' ? 'trend-adjusted' : 'sold median'}</div>
+          </div>
+          <div class="stat">
             <div class="stat-label">Sold median</div>
             <div class="stat-value">{price(selectedGpu.price.median)}</div>
-            <div class="stat-note">{priceTypeLabel(selectedGpu.price.price_type)}</div>
+            <div class="stat-note">{priceTypeLabel(selectedGpu.price.price_type)} · {selectedGpu.price.window_days}d</div>
           </div>
           <div class="stat">
             <div class="stat-label">Sample</div>
@@ -2413,7 +2439,7 @@
         <div class="price-note" style="margin-top:10px">
           <strong>{selectedGpu.price.source_name}</strong>
           <span>·</span>
-          <span>30-day sold median · GPU-only</span>
+          <span>30-day sold median · current estimate trend-adjusted · GPU-only</span>
           <span>·</span>
           <a href={selectedGpu.price.source_url} target="_blank" rel="noreferrer">Source & sample sales ↗</a>
         </div>

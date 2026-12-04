@@ -5,6 +5,7 @@ from strata_stats.prices.hwindex import (
     gpu_products,
     match_gpu,
     select_price,
+    trend_adjusted_price,
 )
 
 
@@ -57,6 +58,37 @@ def test_select_price_requires_samples() -> None:
         product("rtx-4090", "RTX 4090", bin_median=500, bin_sales=1, all_median=520, all_sales=2)
     )
     assert selected is None
+
+
+def test_trend_adjustment_projects_rising_market() -> None:
+    estimate = trend_adjusted_price(760, 749, 850, 7.5, 30, 13)
+    assert estimate["estimate_basis"] == "trend_adjusted"
+    assert estimate["estimate_confidence"] == "normal"
+    assert 875 <= estimate["current_estimate"] <= 900
+
+
+def test_trend_adjustment_projects_falling_market() -> None:
+    estimate = trend_adjusted_price(760, 700, 850, -5, 30, 13)
+    assert estimate["current_estimate"] < 760
+
+
+def test_trend_adjustment_is_clamped_to_observed_range() -> None:
+    estimate = trend_adjusted_price(760, 749, 850, 50, 30, 13)
+    assert estimate["current_estimate"] <= 850 * 1.35
+    assert estimate["estimate_confidence"] == "low"
+
+
+def test_trend_adjustment_without_trend_returns_median() -> None:
+    estimate = trend_adjusted_price(760, 749, 850, None, 30, 13)
+    assert estimate["current_estimate"] == 760
+    assert estimate["estimate_basis"] == "median"
+    assert estimate["estimate_confidence"] == "low"
+
+
+def test_trend_adjustment_flags_thin_samples() -> None:
+    estimate = trend_adjusted_price(500, 450, 600, 4, 30, 7)
+    assert estimate["current_estimate"] > 500
+    assert estimate["estimate_confidence"] == "low"
 
 
 def test_match_prefers_specific_variant() -> None:

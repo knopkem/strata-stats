@@ -27,6 +27,11 @@ export interface Price {
   p25: number | null;
   p75: number | null;
   trend_7d_pct: number | null;
+  /** Trailing-median price projected forward by the window's average sale age. */
+  current_estimate: number | null;
+  estimate_basis: 'trend_adjusted' | 'median';
+  lag_days: number | null;
+  estimate_confidence: 'normal' | 'low';
   data_quality: string | null;
   source_date: string;
   source_url: string;
@@ -40,6 +45,8 @@ export interface Price {
 export interface Value {
   combo_per_1000_eur: number;
   price_eur: number;
+  price_basis: 'current_estimate' | 'median';
+  price_sold_eur: number | null;
 }
 
 export type Residency = 'resident' | 'ram_resident' | 'low_ram' | 'oversized' | 'unknown';
@@ -136,7 +143,10 @@ export interface Benchmark {
 
 export interface PriceHistoryPoint {
   source_date: string;
-  gpus: Record<string, { median: number; n: number; price_type: string }>;
+  gpus: Record<
+    string,
+    { median: number; current_estimate?: number | null; trend_7d_pct?: number | null; n: number; price_type: string }
+  >;
 }
 
 export interface PricesPayload {

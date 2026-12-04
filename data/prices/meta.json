@@ -1,16 +1,16 @@
 {
  "source": "hwindex",
- "source_date": "2026-12-03",
- "fetched_at": "2026-12-03T04:14:49+00:00",
- "gpu_count": 48,
+ "source_date": "2026-12-04",
+ "fetched_at": "2026-12-04T13:18:57+00:00",
+ "gpu_count": 52,
  "unmatched": [],
  "no_data": [
   "arc-pro-b60-24g",
   "instinct-mi50-32g(vram-mismatch)",
+  "rtx-2080-ti-22g(vram-mismatch)",
   "rtx-3070-16g(vram-mismatch)",
-  "rtx-3080-20g(vram-mismatch)",
   "rtx-4090-48g(vram-mismatch)",
   "rtx-a6000-48g"
  ],
- "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-03."
+ "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-04."
 }

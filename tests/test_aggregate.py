@@ -6,6 +6,7 @@ from strata_stats.benchmark.aggregate import (
     _metric_points,
     _normalized_configs,
     _quant_slopes,
+    _value,
     aggregate_metric,
     effective_n,
     flag_outliers,
@@ -430,3 +431,18 @@ def test_flag_outliers_catches_secondary_vision_probe() -> None:
     flagged = flag_outliers([probe], settings)
     assert flagged[0].outlier is True
     assert "secondary" in (flagged[0].outlier_reason or "")
+
+
+def test_value_uses_current_estimate_when_available() -> None:
+    value = _value(100.0, {"median": 760.0, "current_estimate": 888.0})
+    assert value is not None
+    assert value["price_eur"] == 888.0
+    assert value["price_sold_eur"] == 760.0
+    assert value["price_basis"] == "current_estimate"
+
+
+def test_value_falls_back_to_sold_median() -> None:
+    value = _value(100.0, {"median": 760.0})
+    assert value is not None
+    assert value["price_eur"] == 760.0
+    assert value["price_basis"] == "median"

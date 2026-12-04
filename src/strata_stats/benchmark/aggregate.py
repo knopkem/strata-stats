@@ -279,15 +279,21 @@ def _price_for(gpu_id: str, prices: dict[str, Any] | None) -> dict[str, Any] | N
     return (prices.get("gpus") or {}).get(gpu_id)
 
 
-def _value(combo: float | None, price: dict[str, Any] | None) -> dict[str, float] | None:
-    if combo is None or not price or not price.get("median"):
+def _value(combo: float | None, price: dict[str, Any] | None) -> dict[str, Any] | None:
+    if combo is None or not price:
         return None
-    euro = float(price["median"])
+    sold = price.get("median")
+    current = price.get("current_estimate") or sold
+    if not current:
+        return None
+    euro = float(current)
     if euro <= 0:
         return None
     return {
         "combo_per_1000_eur": round(combo / (euro / 1000), 1),
         "price_eur": round(euro, 2),
+        "price_basis": "current_estimate" if price.get("current_estimate") else "median",
+        "price_sold_eur": round(float(sold), 2) if sold else None,
     }
 
 
@@ -759,12 +765,18 @@ def build_site_data(settings: Settings) -> dict[str, Any]:
 
     _add_config_combos(gpus, settings)
     for gpu in gpus:
+        price = gpu.get("price") or {}
+        sold = price.get("median")
+        current = price.get("current_estimate") or sold
+        basis = "current_estimate" if price.get("current_estimate") else "median"
         for config in [*gpu["configs"], *gpu["normalized_configs"]]:
-            if gpu.get("price") and config.get("combo"):
-                euro = float(gpu["price"]["median"])
+            if current and config.get("combo"):
+                euro = float(current)
                 config["value"] = {
                     "combo_per_1000_eur": round(config["combo"]["score"] / (euro / 1000), 1),
                     "price_eur": round(euro, 2),
+                    "price_basis": basis,
+                    "price_sold_eur": round(float(sold), 2) if sold else None,
                     "kind": "gpu_only",
                 }
             else:
@@ -811,6 +823,8 @@ def build_site_data(settings: Settings) -> dict[str, Any]:
                     "gpus": {
                         gpu_id: {
                             "median": value.get("median"),
+                            "current_estimate": value.get("current_estimate"),
+                            "trend_7d_pct": value.get("trend_7d_pct"),
                             "n": value.get("n"),
                             "price_type": value.get("price_type"),
                         }
