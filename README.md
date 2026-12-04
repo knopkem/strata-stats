@@ -29,7 +29,7 @@ src/strata_stats/        Python pipeline
   benchmark/registry.py  GPU normalization, canonical keys, HWIndex matching
   benchmark/gpu_merge.py optional local-LLM duplicate adjudication
   benchmark/aggregate.py weighted medians, percentiles, site export
-  prices/hwindex.py      HWIndex fetch, matching, price snapshots
+  prices/hwindex.py      HWIndex fetch, product-page sale parsing, matching, snapshots
   cli.py                 strata-stats command
 web/                     SvelteKit + ECharts static site
 data/                    committed normalized data and price snapshots
@@ -141,7 +141,7 @@ A single configuration gets raw decode/prefill but no relative combo. The **Fast
 The price/performance value is:
 
 ```text
-value = selected metric / (GPU sold price / 1000)
+value = selected metric / (GPU current estimate / 1000)
 ```
 
 Hover a best-value row or open a GPU detail to see the decode, prefill, combo, GPU price, and the exact division used. Outlier reports are excluded from these values.
@@ -154,9 +154,22 @@ HWIndex publishes `https://hwindex.de/daten/preise.json` with fields including:
 
 - `median_sofortkauf_30_tage` — completed Buy-It-Now sales;
 - `median_alle_wege_30_tage` — all completed sale types;
-- sample counts, p25/p75, 7-vs-30-day trend, and a data-quality label.
+- `trend_7_zu_30_prozent` — the measured 7-day median relative to the 30-day median;
+- sample counts, p25/p75, and a data-quality label.
 
 The pipeline selects BIN if `verkaeufe_sofortkauf_30_tage >= 3`, otherwise all sales if that sample is large enough. Cards with fewer than three sales get no price. The site shows the source date, sample size, quartiles, quality label, and a link to the HWIndex product page.
+
+**Current estimate.** For each priced card the pipeline reads the dated sales table on its HWIndex product page (one request per card, cached by source date). It keeps only the sale types behind the selected median — Buy-It-Now for `sold_bin`, or Buy-It-Now + auction + accepted proposals for `sold_all` — drops the rows HWIndex marks as outliers, and uses the median of the most recent window with at least three sales. The window starts at 7 days and widens to 14 days for thin cards. That median is a measured recent price, so it follows the latest sales without projecting them. HWIndex caps the visible sale table at the most recent rows, so for very liquid cards the window can effectively cover fewer than seven days; the median is then based on the latest listed sales.
+
+If the page cannot be read, or even the 14-day window has fewer than three sales, the pipeline falls back to HWIndex's published 7-day median, recovered from `trend_7_zu_30_prozent`:
+
+```text
+fallback = median_30 × (1 + trend_7_zu_30_prozent / 100)
+```
+
+The old estimate treated that 7-vs-30 change as a weekly growth rate and compounded it over the 15-day midpoint of the 30-day window; that double-counted the move and projected roughly 24 days ahead. The fallback is not compounded. Samples below ten sales or extreme moves above 20% are marked low-confidence, and the label shows which window was used.
+
+Configuration lives under `prices:` in `config/settings.yml`: `recent_sales` (on/off), `recent_sales_window_days`, `recent_sales_max_window_days`, `recent_sales_min`, and `page_delay_seconds` (a small delay between page requests). `prices --cached` uses cached page data and never touches the network.
 
 **These are sold medians, not active asking prices.** They are still estimates: eBay.de only, 30-day smoothing, seller-declared condition, and no verification of mining history or warranty. Mobile/integrated cards usually have no standalone used price.
 
@@ -193,11 +206,12 @@ The LLM returns strict JSON. Every measurement must include a verbatim source qu
 `.github/workflows/prices.yml` runs daily at 04:17 UTC and can be triggered manually. It:
 
 1. fetches the public HWIndex JSON;
-2. writes `data/prices/latest.json` and a dated history snapshot;
-3. runs the export;
-4. commits only when the price data actually changed.
+2. reads the dated sales table from each matched product page (one request per priced card, with a small delay);
+3. writes `data/prices/latest.json` and a dated history snapshot;
+4. runs the export;
+5. commits only when the price data actually changed.
 
-HWIndex publishes a new source date roughly daily. When the fetched `Stand` date and the derived prices are unchanged, the job exits without a commit, so flat days cost a single request and nothing else. The site history keeps the most recent 120 snapshots daily and downsamples older ones to one per week, which keeps `prices.json` bounded.
+HWIndex publishes a new source date roughly daily. When the fetched `Stand` date and the derived prices are unchanged, the job exits without a commit. Flat days still cost the JSON request plus one page request per priced card. The site history keeps the most recent 120 snapshots daily and downsamples older ones to one per week, which keeps `prices.json` bounded.
 
 No secrets are required. The commit triggers `.github/workflows/deploy.yml`, which builds the SvelteKit site and deploys it to GitHub Pages.
 

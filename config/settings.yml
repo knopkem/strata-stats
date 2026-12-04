@@ -23,6 +23,15 @@ prices:
   marketplace: ebay_de
   window_days: 30
   min_sales: 3
+  # Read the dated individual sales from each matched product page and use the
+  # last-7-day median (filtered to the selected sale type) as the current price.
+  # Falls back to the published 7-day median when the page is unavailable or has
+  # too few recent sales. `prices --cached` never touches the network.
+  recent_sales: true
+  recent_sales_window_days: 7
+  recent_sales_max_window_days: 14
+  recent_sales_min: 3
+  page_delay_seconds: 0.25
   history_dir: data/prices/history
 
 site:

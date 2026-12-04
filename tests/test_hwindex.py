@@ -4,8 +4,8 @@ from strata_stats.prices.hwindex import (
     build_index,
     gpu_products,
     match_gpu,
+    recent_price_estimate,
     select_price,
-    trend_adjusted_price,
 )
 
 
@@ -60,35 +60,45 @@ def test_select_price_requires_samples() -> None:
     assert selected is None
 
 
-def test_trend_adjustment_projects_rising_market() -> None:
-    estimate = trend_adjusted_price(760, 749, 850, 7.5, 30, 13)
-    assert estimate["estimate_basis"] == "trend_adjusted"
+def test_recent_estimate_uses_measured_seven_day_median() -> None:
+    estimate = recent_price_estimate(760, 749, 850, 7.5, 13)
+    assert estimate["estimate_basis"] == "recent_median"
     assert estimate["estimate_confidence"] == "normal"
-    assert 875 <= estimate["current_estimate"] <= 900
+    # 760 × (1 + 7.5%) = 817. The old code compounded the same change over the
+    # 15-day midpoint of the 30-day window and produced ~886.
+    assert estimate["current_estimate"] == 817.0
+    assert estimate["lag_days"] == 3.5
 
 
-def test_trend_adjustment_projects_falling_market() -> None:
-    estimate = trend_adjusted_price(760, 700, 850, -5, 30, 13)
+def test_recent_estimate_projects_falling_market() -> None:
+    estimate = recent_price_estimate(760, 700, 850, -5, 13)
+    assert estimate["current_estimate"] == 722.0
     assert estimate["current_estimate"] < 760
 
 
-def test_trend_adjustment_is_clamped_to_observed_range() -> None:
-    estimate = trend_adjusted_price(760, 749, 850, 50, 30, 13)
-    assert estimate["current_estimate"] <= 850 * 1.35
+def test_recent_estimate_is_clamped_to_observed_range() -> None:
+    estimate = recent_price_estimate(760, 749, 850, 50, 13)
+    assert estimate["current_estimate"] <= 850 * 1.4
     assert estimate["estimate_confidence"] == "low"
 
 
-def test_trend_adjustment_without_trend_returns_median() -> None:
-    estimate = trend_adjusted_price(760, 749, 850, None, 30, 13)
+def test_recent_estimate_without_trend_returns_median() -> None:
+    estimate = recent_price_estimate(760, 749, 850, None, 13)
     assert estimate["current_estimate"] == 760
     assert estimate["estimate_basis"] == "median"
     assert estimate["estimate_confidence"] == "low"
 
 
-def test_trend_adjustment_flags_thin_samples() -> None:
-    estimate = trend_adjusted_price(500, 450, 600, 4, 30, 7)
-    assert estimate["current_estimate"] > 500
+def test_recent_estimate_flags_thin_samples() -> None:
+    estimate = recent_price_estimate(500, 450, 600, 4, 7)
+    assert estimate["current_estimate"] == 520.0
     assert estimate["estimate_confidence"] == "low"
+
+
+def test_recent_estimate_does_not_compound_the_seven_day_trend() -> None:
+    # A +10% 7-day move must stay a +10% move, not become ~+21%.
+    estimate = recent_price_estimate(100, None, None, 10, 20)
+    assert estimate["current_estimate"] == 110.0
 
 
 def test_match_prefers_specific_variant() -> None:

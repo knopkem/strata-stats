@@ -30,7 +30,7 @@ def _registry(args: argparse.Namespace) -> None:
 def _prices(args: argparse.Namespace) -> None:
     from .prices.hwindex import update_prices
 
-    update_prices(load_settings(), force=not args.cached)
+    update_prices(load_settings(), force=not getattr(args, "cached", False))
 
 
 def _export(_: argparse.Namespace) -> None:

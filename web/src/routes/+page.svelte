@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { asset } from '$app/paths';
   import Chart from '$lib/Chart.svelte';
-  import { caseLabel, num, price, priceDetail, priceNow, priceTypeLabel, shortDate, speed, trendLabel } from '$lib/format';
+  import { caseLabel, isEstimate, num, price, priceDetail, priceEstimateLabel, priceNow, priceTrend, priceTypeLabel, shortDate, speed, trendLabel } from '$lib/format';
   import type {
     Benchmark,
     Config,
@@ -300,7 +300,7 @@
     ];
     if (priceEur) {
       parts.push(
-        `GPU price ${priceDetail(entry.gpu.price)}${trendLabel(entry.gpu.price?.trend_7d_pct) ? ` ${trendLabel(entry.gpu.price?.trend_7d_pct)}` : ''} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
+        `GPU price ${priceDetail(entry.gpu.price)}${trendLabel(priceTrend(entry.gpu.price)) ? ` ${trendLabel(priceTrend(entry.gpu.price))}` : ''} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
       );
     } else {
       parts.push('No matched German used price');
@@ -325,7 +325,7 @@
     ];
     if (priceEur) {
       parts.push(
-        `GPU price ${priceDetail(entry.gpu.price)}${trendLabel(entry.gpu.price?.trend_7d_pct) ? ` ${trendLabel(entry.gpu.price?.trend_7d_pct)}` : ''} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
+        `GPU price ${priceDetail(entry.gpu.price)}${trendLabel(priceTrend(entry.gpu.price)) ? ` ${trendLabel(priceTrend(entry.gpu.price))}` : ''} (${priceTypeLabel(entry.gpu.price?.price_type)}, n=${entry.gpu.price?.n ?? '—'})`
       );
     } else {
       parts.push('No matched German used price');
@@ -345,7 +345,7 @@
     const parts = [performanceExplanation(entry)];
     if (value != null && metricVal != null && priceEur) {
       parts.push(
-        `Value = ${num.format(metricVal)}${metric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} ${entry.gpu.price?.estimate_basis === 'trend_adjusted' ? 'est.' : 'sold'} / 1000) = ${num.format(value)} ${valueUnit(metric)}`
+        `Value = ${num.format(metricVal)}${metric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} ${isEstimate(entry.gpu.price) ? 'est.' : 'sold'} / 1000) = ${num.format(value)} ${valueUnit(metric)}`
       );
     }
     return parts.join(' · ');
@@ -636,7 +636,7 @@
         priceValue ? price(priceNow(priceValue)) : 'no data'
       }</b>
       ${priceValue ? `<span style="color:#6b6458"> · n=${priceValue.n} · ${shortDate(priceValue.source_date)}</span>` : ''}
-      ${priceValue?.estimate_basis === 'trend_adjusted' ? `<br/><span style="color:#6b6458;font-size:10px">est. from ${price(priceValue.median)} sold${trendLabel(priceValue.trend_7d_pct) ? ` · ${trendLabel(priceValue.trend_7d_pct)}` : ''}</span>` : ''}
+      ${isEstimate(priceValue) ? `<br/><span style="color:#6b6458;font-size:10px">${priceEstimateLabel(priceValue)} · from ${price(priceValue?.median)} sold${trendLabel(priceTrend(priceValue)) ? ` · ${trendLabel(priceTrend(priceValue))}` : ''}</span>` : ''}
     </div>`;
   }
 
@@ -650,7 +650,7 @@
     }
     return `${base}<div style="margin-top:7px;padding-top:7px;border-top:1px solid #3a342b;font-size:11px;color:#c8d6e4">
       value <b style="color:#f3efe4">${num.format(value)}</b> ${valueUnit(valueMetric)}<br/>
-      <span style="color:#6b6458">${num.format(metricVal)}${valueMetric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} ${entry.gpu.price?.estimate_basis === 'trend_adjusted' ? 'est.' : 'sold'} / 1000)</span>
+      <span style="color:#6b6458">${num.format(metricVal)}${valueMetric === 'combo' ? ' pts' : ' tok/s'} / (${num.format(priceEur)} ${isEstimate(entry.gpu.price) ? 'est.' : 'sold'} / 1000)</span>
     </div>`;
   }
 
@@ -1436,7 +1436,7 @@
         </div>
         <div class="freshness-row">
           <span>Prices</span>
-          <strong>eBay.de sold · 30 days ending {shortDate(currentPriceDate())} · value on trend-adjusted estimate</strong>
+          <strong>eBay.de sold · 30 days ending {shortDate(currentPriceDate())} · value on recent sold median</strong>
         </div>
         <div class="freshness-row">
           <span>Value coverage</span>
@@ -2237,8 +2237,11 @@
           Price data comes from <a href="https://hwindex.de" target="_blank" rel="noreferrer">HWIndex</a>,
           which derives medians from completed eBay.de sales over a trailing 30-day window. The
           primary figure is the completed Sofortkauf (Buy-It-Now) median; if that sample is below
-          three sales, the all-sale-types median is used. The site shows sample size, quartiles,
-          data-quality label, and source date.
+          three sales, the all-sale-types median is used. The current estimate is read from the
+          dated sales on the HWIndex product page: the same sale types as the selected median,
+          outliers removed, and the median of the most recent window with at least three sales
+          (7 days, widening to 14). If that is unavailable, the published 7-day median is used.
+          The site shows sample size, quartiles, data-quality label, and source date.
         </p>
         <p>
           Prices are <strong>GPU-only</strong>. In a RAM-resident configuration the system RAM, CPU, and
@@ -2246,7 +2249,7 @@
           RAM-resident price/performance as a rough system guide, not a GPU-only bargain.
         </p>
         <p>
-          The value score is <code>selected metric / (GPU sold price / 1000)</code>. Hover a best-value
+          The value score is <code>selected metric / (GPU current estimate / 1000)</code>. Hover a best-value
           row or open a GPU detail to see the decode, prefill, combo, GPU price, and the exact division
           used. Outlier reports are excluded from configuration aggregation and value lists.
         </p>
@@ -2390,12 +2393,12 @@
             </div>
             <div class="value-formula">
               {num.format(metricValue(drawerEntry, valueMetric) ?? 0)}{valueMetric === 'combo' ? ' combo pts' : ' tok/s'}
-              ÷ ({price(priceNow(drawerEntry.gpu.price))} {drawerEntry.gpu.price?.estimate_basis === 'trend_adjusted' ? 'est.' : 'sold'} / 1000)
+              ÷ ({price(priceNow(drawerEntry.gpu.price))} {isEstimate(drawerEntry.gpu.price) ? 'est.' : 'sold'} / 1000)
               = {num.format(valuePer1000(drawerEntry, valueMetric)!)}
             </div>
             <div class="value-note">
               {priceTypeLabel(drawerEntry.gpu.price?.price_type)} · n={drawerEntry.gpu.price?.n ?? '—'} ·
-              {shortDate(drawerEntry.gpu.price?.source_date)} · GPU-only price{drawerEntry.gpu.price?.estimate_basis === 'trend_adjusted' ? ` · estimate from ${price(drawerEntry.gpu.price?.median)} sold` : ''}.
+              {shortDate(drawerEntry.gpu.price?.source_date)} · GPU-only price{isEstimate(drawerEntry.gpu.price) ? ` · recent 7d median from ${price(drawerEntry.gpu.price?.median)} sold` : ''}.
             </div>
           {:else}
             <div class="note" style="margin:0">No matched German used price for this configuration, so no value score.</div>
@@ -2416,7 +2419,7 @@
           <div class="stat">
             <div class="stat-label">Current estimate</div>
             <div class="stat-value">{price(priceNow(selectedGpu.price))}</div>
-            <div class="stat-note">{trendLabel(selectedGpu.price.trend_7d_pct) || 'flat trend'} · {selectedGpu.price.estimate_basis === 'trend_adjusted' ? 'trend-adjusted' : 'sold median'}</div>
+            <div class="stat-note">{trendLabel(priceTrend(selectedGpu.price)) || 'flat trend'} · {priceEstimateLabel(selectedGpu.price)}{selectedGpu.price.estimate_confidence === 'low' ? ' · low confidence' : ''}</div>
           </div>
           <div class="stat">
             <div class="stat-label">Sold median</div>
@@ -2439,7 +2442,7 @@
         <div class="price-note" style="margin-top:10px">
           <strong>{selectedGpu.price.source_name}</strong>
           <span>·</span>
-          <span>30-day sold median · current estimate trend-adjusted · GPU-only</span>
+          <span>30-day sold median · current estimate is the recent sold median · GPU-only</span>
           <span>·</span>
           <a href={selectedGpu.price.source_url} target="_blank" rel="noreferrer">Source & sample sales ↗</a>
         </div>

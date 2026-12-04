@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 import re
+import statistics
+import time
+from contextlib import nullcontext
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -15,7 +18,7 @@ from ..config import CACHE_DIR, CONFIG_DIR, DATA_DIR, Settings
 from ..normalize import GpuIdentity, normalize_gpu
 
 CITATION = "Quelle: HWIndex (https://hwindex.de), Stand {date}."
-USER_AGENT = "strata-stats/0.1 (+https://github.com/)"
+USER_AGENT = "strata-stats/0.1 (+https://github.com/knopkem/strata-stats)"
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,16 @@ class SelectedPrice:
     median: float
     price_type: str
     n: int
+
+
+@dataclass(frozen=True)
+class Sale:
+    """One dated sale from an HWIndex product page."""
+
+    sold_on: date
+    price: float
+    way: str  # bin | auction | proposal | unknown
+    outlier: bool = False
 
 
 def _cache_path() -> Path:
@@ -178,30 +191,40 @@ def select_price(product: HwIndexProduct, min_sales: int = 3) -> SelectedPrice |
     return None
 
 
-# A flat trailing window has an average sale age of half the window. In a market
-# that moves several percent per week, the trailing median therefore describes a
-# price from roughly two weeks ago. Cap the extrapolation so a noisy or extreme
-# trend cannot produce an absurd estimate.
-TREND_CLAMP_PCT = 12.0
-ESTIMATE_CEILING_FACTOR = 1.35
+# HWIndex publishes a 7-day median beside the 30-day median. Its
+# ``trend_7_zu_30_prozent`` field is the relative change between the two:
+#
+#     trend = median_7d / median_30d - 1
+#
+# Both medians are computed from the same dated individual sales that the
+# product pages list under "Letzte 30 Tage", so the 7-day median already
+# reflects sales close to today. Recover it directly instead of treating the
+# change as a weekly rate and compounding it over the 15-day midpoint of the
+# 30-day window: that double-counts the move and projects roughly 24 days ahead.
+RECENT_WINDOW_DAYS = 7
+RECENT_LAG_DAYS = RECENT_WINDOW_DAYS / 2
+TREND_CLAMP_PCT = 60.0
+ESTIMATE_FLOOR_FACTOR = 0.6
+ESTIMATE_CEILING_FACTOR = 1.4
 
 
-def trend_adjusted_price(
+def recent_price_estimate(
     median: float,
     p25: float | None,
     p75: float | None,
     trend_7d_pct: float | None,
-    window_days: int,
     n: int,
 ) -> dict[str, Any]:
-    """Estimate today's price from a trailing median and its weekly trend.
+    """Estimate today's price from HWIndex's measured 7-day median.
 
-    ``median`` is the trailing-window sold median; the returned
-    ``current_estimate`` projects it forward by the window's average sale age.
-    The estimate is clamped to the observed interquartile range (with headroom)
-    so it stays anchored to real sales.
+    ``trend_7d_pct`` is the published change of the 7-day median versus the
+    30-day median, not a weekly growth rate. Applying it once to the selected
+    30-day median gives the median of the most recent seven days of sales.
+    Thin samples and extreme moves are flagged, and the result is kept inside a
+    loose band around the observed 30-day quartiles so one odd sale cannot
+    dominate.
     """
-    lag_days = window_days / 2
+    lag_days = RECENT_LAG_DAYS
     if trend_7d_pct is None:
         return {
             "current_estimate": round(median, 2),
@@ -211,18 +234,247 @@ def trend_adjusted_price(
         }
 
     trend = max(-TREND_CLAMP_PCT, min(TREND_CLAMP_PCT, float(trend_7d_pct)))
-    estimate = median * (1 + trend / 100) ** (lag_days / 7)
+    estimate = median * (1 + trend / 100)
     if p25:
-        estimate = max(estimate, float(p25))
+        estimate = max(estimate, float(p25) * ESTIMATE_FLOOR_FACTOR)
     if p75:
         estimate = min(estimate, float(p75) * ESTIMATE_CEILING_FACTOR)
-    confidence = "low" if n < 10 or abs(float(trend_7d_pct)) > 15 else "normal"
+    confidence = "low" if n < 10 or abs(float(trend_7d_pct)) > 20 else "normal"
     return {
         "current_estimate": round(estimate, 2),
-        "estimate_basis": "trend_adjusted",
+        "estimate_basis": "recent_median",
         "lag_days": round(lag_days, 1),
         "estimate_confidence": confidence,
     }
+
+
+SALES_WINDOW_DAYS = 7
+SALES_MIN_RECENT = 3
+SALES_MAX_AGE_DAYS = 30
+_SALE_SECTIONS = ("Letzte 30 Tage", "Mit angenommenem Preisvorschlag")
+
+
+def _parse_euro(text: str) -> float | None:
+    raw = text.replace("€", "").replace("\xa0", "").replace(" ", "").strip()
+    if not raw:
+        return None
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", raw):
+        raw = raw.replace(".", "")
+    try:
+        return float(raw.replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _sale_way(cell: str) -> str:
+    if "Sofortkauf" in cell:
+        return "bin"
+    if "Auktion" in cell:
+        return "auction"
+    if "Preisvorschlag" in cell:
+        return "proposal"
+    return "unknown"
+
+
+def parse_sales_html(html: str) -> list[Sale]:
+    """Parse the dated sales tables from an HWIndex product page.
+
+    The main table ("Letzte 30 Tage") lists Buy-It-Now and auction sales; the
+    second table lists accepted price proposals. HWIndex marks outliers in the
+    row title and leaves them out of its medians, so we do the same.
+    """
+    sales: list[Sale] = []
+    sections = re.finditer(
+        r"<h2 class=['\"]hw-section__title['\"]>(.*?)</h2>(.*?)</section>",
+        html,
+        re.S,
+    )
+    for section in sections:
+        title = re.sub(r"<[^>]+>", "", section.group(1)).strip()
+        if title not in _SALE_SECTIONS:
+            continue
+        default_way = "proposal" if "Preisvorschlag" in title else "unknown"
+        for row in re.findall(r"<tr>(.*?)</tr>", section.group(2), re.S):
+            date_match = re.search(r"<time datetime=['\"]([^'\"]+)['\"]", row)
+            price_match = re.search(
+                r"class=['\"]hw-num['\"][^>]*>\s*<b>\s*([\d.,]+)\s*€\s*</b>",
+                row,
+            )
+            if not date_match or not price_match:
+                continue
+            price = _parse_euro(price_match.group(1))
+            if price is None:
+                continue
+            try:
+                sold_on = date.fromisoformat(date_match.group(1)[:10])
+            except ValueError:
+                continue
+            way_cell = re.search(r"data-label=['\"]Weg['\"]>(.*?)</td>", row, re.S)
+            way = _sale_way(way_cell.group(1)) if way_cell else default_way
+            if way == "unknown":
+                way = default_way
+            outlier = "hw-badge--outlier" in row or "Ausreißer" in row
+            sales.append(Sale(sold_on=sold_on, price=price, way=way, outlier=outlier))
+    return sales
+
+
+def estimate_from_sales(
+    sales: list[Sale],
+    price_type: str,
+    source_date: date,
+    *,
+    window_days: int = SALES_WINDOW_DAYS,
+    max_window_days: int = 14,
+    min_recent: int = SALES_MIN_RECENT,
+) -> dict[str, Any] | None:
+    """Estimate today's price from the dated sales on a product page.
+
+    Only the sale types that make up the selected median are used: Buy-It-Now
+    for ``sold_bin`` and Buy-It-Now + auction + accepted proposals for
+    ``sold_all``. Rows HWIndex marks as outliers are ignored. The estimate is
+    the measured median of sales in the smallest recent window that contains
+    ``min_recent`` sales (7 days first, then ``max_window_days``), not a
+    projection, so it follows the latest sales without compounding a trend.
+    Returns ``None`` when even the widest window has too few usable sales, so
+    the caller can keep the published 7-day-median fallback.
+    """
+    allowed = {"sold_bin": {"bin"}, "sold_all": {"bin", "auction", "proposal"}}.get(
+        price_type, {"bin"}
+    )
+    kept = [
+        sale
+        for sale in sales
+        if sale.way in allowed
+        and not sale.outlier
+        and 0 <= (source_date - sale.sold_on).days <= SALES_MAX_AGE_DAYS
+    ]
+    recent: list[Sale] = []
+    chosen_window = 0
+    for candidate in sorted({window_days, max_window_days}):
+        recent = [
+            sale
+            for sale in kept
+            if (source_date - sale.sold_on).days <= candidate
+        ]
+        if len(recent) >= min_recent:
+            chosen_window = candidate
+            break
+    if not chosen_window:
+        return None
+
+    recent_median = statistics.median([sale.price for sale in recent])
+    older = [
+        sale
+        for sale in kept
+        if chosen_window < (source_date - sale.sold_on).days <= SALES_MAX_AGE_DAYS
+    ]
+    trend_pct: float | None = None
+    if len(older) >= min_recent:
+        older_median = statistics.median([sale.price for sale in older])
+        if older_median > 0:
+            trend_pct = (recent_median / older_median - 1) * 100
+    confidence = (
+        "low" if len(kept) < 10 or (trend_pct is not None and abs(trend_pct) > 20) else "normal"
+    )
+    return {
+        "current_estimate": round(recent_median, 2),
+        "estimate_basis": "recent_sales",
+        "lag_days": round(chosen_window / 2, 1),
+        "estimate_confidence": confidence,
+        "recent_n": len(recent),
+        "recent_window_days": chosen_window,
+        "recent_sales_median": round(recent_median, 2),
+        "recent_trend_pct": round(trend_pct, 1) if trend_pct is not None else None,
+    }
+
+
+def _sales_cache_path(
+    source_date: str, product_id: str, cache_dir: Path | None = None
+) -> Path:
+    root = (cache_dir or CACHE_DIR) / "hwindex" / "sales" / (source_date or "unknown")
+    return root / f"{product_id}.json"
+
+
+def _load_cached_sales(path: Path) -> list[Sale] | None:
+    if not path.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    out: list[Sale] = []
+    for raw in payload.get("sales") or []:
+        try:
+            out.append(
+                Sale(
+                    sold_on=date.fromisoformat(str(raw["date"])[:10]),
+                    price=float(raw["price"]),
+                    way=str(raw.get("way") or "unknown"),
+                    outlier=bool(raw.get("outlier")),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def _write_cached_sales(
+    path: Path, product: HwIndexProduct, source_date: str, sales: list[Sale]
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "product_id": product.product_id,
+        "source_date": source_date,
+        "fetched_at": datetime.now(tz=UTC).isoformat(timespec="seconds"),
+        "sales": [
+            {
+                "date": sale.sold_on.isoformat(),
+                "price": sale.price,
+                "way": sale.way,
+                "outlier": sale.outlier,
+            }
+            for sale in sales
+        ],
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def fetch_product_sales(
+    client: httpx.Client | None,
+    product: HwIndexProduct,
+    *,
+    source_date: str,
+    allow_network: bool,
+    cache_dir: Path | None = None,
+    delay_seconds: float = 0.0,
+) -> list[Sale] | None:
+    """Load a product's dated sales, using a per-source-date cache.
+
+    Cached pages are reused when present. With ``allow_network=False`` (the
+    ``prices --cached`` path) a cache miss returns ``None`` instead of touching
+    the network, so the caller falls back to the published median.
+    """
+    if not product.url:
+        return None
+    cache_path = _sales_cache_path(source_date, product.product_id, cache_dir)
+    cached = _load_cached_sales(cache_path)
+    if cached is not None:
+        return cached
+    if not allow_network or client is None:
+        return None
+    try:
+        response = client.get(product.url)
+        response.raise_for_status()
+    except (httpx.HTTPError, ValueError):
+        if delay_seconds:
+            time.sleep(delay_seconds)
+        return None
+    if delay_seconds:
+        time.sleep(delay_seconds)
+    sales = parse_sales_html(response.text)
+    if sales:
+        _write_cached_sales(cache_path, product, source_date, sales)
+    return sales
 
 
 def load_registry(path: Path | None = None) -> list[dict[str, Any]]:
@@ -242,59 +494,111 @@ def update_prices(settings: Settings, force: bool = True) -> dict[str, Any]:
     registry = load_registry()
     min_sales = int(settings.prices.get("min_sales", 3))
     window_days = int(settings.prices.get("window_days", 30))
+    recent_sales_enabled = bool(settings.prices.get("recent_sales", True))
+    recent_window = int(settings.prices.get("recent_sales_window_days", SALES_WINDOW_DAYS))
+    recent_max_window = int(settings.prices.get("recent_sales_max_window_days", 14))
+    recent_min = int(settings.prices.get("recent_sales_min", SALES_MIN_RECENT))
+    page_delay = float(settings.prices.get("page_delay_seconds", 0.25))
+    try:
+        source_day = (
+            date.fromisoformat(source_date[:10])
+            if source_date
+            else datetime.now(tz=UTC).date()
+        )
+    except ValueError:
+        source_day = datetime.now(tz=UTC).date()
     fetched_at = datetime.now(tz=UTC).isoformat(timespec="seconds")
 
     entries: dict[str, Any] = {}
     unmatched: list[str] = []
     no_data: list[str] = []
-    for gpu in registry:
-        gpu_id = str(gpu.get("id") or "")
-        if not gpu_id or not gpu.get("price_eligible", True):
-            continue
-        product = match_gpu(gpu, index)
-        if product is None:
-            unmatched.append(gpu_id)
-            continue
-        if (
-            product.identity.vram_gb
-            and gpu.get("vram_gb")
-            and product.identity.vram_gb != int(gpu["vram_gb"])
-        ):
-            no_data.append(f"{gpu_id}(vram-mismatch)")
-            continue
-        selected = select_price(product, min_sales=min_sales)
-        if selected is None:
-            no_data.append(gpu_id)
-            continue
-        match_quality = "exact" if product.identity.vram_gb == gpu.get("vram_gb") else "model"
-        estimate = trend_adjusted_price(
-            selected.median,
-            product.p25_30,
-            product.p75_30,
-            product.trend_7_30,
-            window_days,
-            selected.n,
+    recent_used = 0
+    recent_fallback: list[str] = []
+
+    client_context = (
+        httpx.Client(
+            headers={"User-Agent": USER_AGENT, "Accept": "text/html"},
+            timeout=30,
+            follow_redirects=True,
         )
-        entries[gpu_id] = {
-            "gpu_id": gpu_id,
-            "hwindex_id": product.product_id,
-            "median": selected.median,
-            "currency": "EUR",
-            "price_type": selected.price_type,
-            "n": selected.n,
-            "p25": product.p25_30,
-            "p75": product.p75_30,
-            "trend_7d_pct": product.trend_7_30,
-            **estimate,
-            "data_quality": product.quality,
-            "source_date": source_date,
-            "source_url": product.url,
-            "source_name": "HWIndex",
-            "marketplace": "ebay_de",
-            "window_days": window_days,
-            "attribution": CITATION.format(date=source_date),
-            "match_quality": match_quality,
-        }
+        if recent_sales_enabled and force
+        else nullcontext(None)
+    )
+    with client_context as client:
+        for gpu in registry:
+            gpu_id = str(gpu.get("id") or "")
+            if not gpu_id or not gpu.get("price_eligible", True):
+                continue
+            product = match_gpu(gpu, index)
+            if product is None:
+                unmatched.append(gpu_id)
+                continue
+            if (
+                product.identity.vram_gb
+                and gpu.get("vram_gb")
+                and product.identity.vram_gb != int(gpu["vram_gb"])
+            ):
+                no_data.append(f"{gpu_id}(vram-mismatch)")
+                continue
+            selected = select_price(product, min_sales=min_sales)
+            if selected is None:
+                no_data.append(gpu_id)
+                continue
+            match_quality = (
+                "exact" if product.identity.vram_gb == gpu.get("vram_gb") else "model"
+            )
+            estimate = recent_price_estimate(
+                selected.median,
+                product.p25_30,
+                product.p75_30,
+                product.trend_7_30,
+                selected.n,
+            )
+            if recent_sales_enabled:
+                sales = fetch_product_sales(
+                    client,
+                    product,
+                    source_date=source_date,
+                    allow_network=force,
+                    delay_seconds=page_delay,
+                )
+                page_estimate = (
+                    estimate_from_sales(
+                        sales,
+                        selected.price_type,
+                        source_day,
+                        window_days=recent_window,
+                        max_window_days=recent_max_window,
+                        min_recent=recent_min,
+                    )
+                    if sales
+                    else None
+                )
+                if page_estimate:
+                    estimate = page_estimate
+                    recent_used += 1
+                else:
+                    recent_fallback.append(gpu_id)
+            entries[gpu_id] = {
+                "gpu_id": gpu_id,
+                "hwindex_id": product.product_id,
+                "median": selected.median,
+                "currency": "EUR",
+                "price_type": selected.price_type,
+                "n": selected.n,
+                "p25": product.p25_30,
+                "p75": product.p75_30,
+                "trend_7d_pct": product.trend_7_30,
+                **estimate,
+                "data_quality": product.quality,
+                "source_date": source_date,
+                "source_url": product.url,
+                "source_name": "HWIndex",
+                "marketplace": "ebay_de",
+                "window_days": window_days,
+                "attribution": CITATION.format(date=source_date),
+                "match_quality": match_quality,
+            }
 
     payload = {
         "source": "hwindex",
@@ -334,6 +638,8 @@ def update_prices(settings: Settings, force: bool = True) -> dict[str, Any]:
                 "gpu_count": len(entries),
                 "unmatched": sorted(unmatched),
                 "no_data": sorted(no_data),
+                "recent_sales_used": recent_used,
+                "recent_sales_fallback": sorted(recent_fallback),
                 "attribution": CITATION.format(date=source_date),
             },
             ensure_ascii=False,
@@ -351,6 +657,11 @@ def update_prices(settings: Settings, force: bool = True) -> dict[str, Any]:
         f"prices: {len(entries)} matched, {len(no_data)} without enough sales, "
         f"{len(unmatched)} unmapped (source date {source_date})"
     )
+    if recent_sales_enabled:
+        print(
+            f"recent sales: {recent_used} from product pages, "
+            f"{len(recent_fallback)} kept the published 7-day fallback"
+        )
     return payload
 
 

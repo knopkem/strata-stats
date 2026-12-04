@@ -27,11 +27,20 @@ export interface Price {
   p25: number | null;
   p75: number | null;
   trend_7d_pct: number | null;
-  /** Trailing-median price projected forward by the window's average sale age. */
+  /** Recent sold median from the product-page sales, or the published 7-day fallback. */
   current_estimate: number | null;
-  estimate_basis: 'trend_adjusted' | 'median';
+  /**
+   * ``recent_sales`` uses the dated product-page sales; ``recent_median`` is the
+   * published 7-day fallback; ``trend_adjusted`` is kept for older snapshots.
+   */
+  estimate_basis: 'recent_sales' | 'recent_median' | 'trend_adjusted' | 'median';
   lag_days: number | null;
   estimate_confidence: 'normal' | 'low';
+  /** Present when the estimate came from the product-page sale list. */
+  recent_n?: number;
+  recent_window_days?: number;
+  recent_sales_median?: number;
+  recent_trend_pct?: number | null;
   data_quality: string | null;
   source_date: string;
   source_url: string;

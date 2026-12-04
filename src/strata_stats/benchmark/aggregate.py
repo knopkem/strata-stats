@@ -865,6 +865,7 @@ def build_site_data(settings: Settings) -> dict[str, Any]:
                             "median": value.get("median"),
                             "current_estimate": value.get("current_estimate"),
                             "trend_7d_pct": value.get("trend_7d_pct"),
+                            "recent_trend_pct": value.get("recent_trend_pct"),
                             "n": value.get("n"),
                             "price_type": value.get("price_type"),
                         }

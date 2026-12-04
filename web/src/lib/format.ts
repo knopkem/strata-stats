@@ -29,13 +29,37 @@ export function price(value: number | null | undefined): string {
 }
 
 /**
- * Price to use for value comparisons. ``current_estimate`` projects the
- * trailing sold median forward to today; fall back to the median when the
- * pipeline could not produce an estimate (older snapshots).
+ * Price to use for value comparisons. ``current_estimate`` is the measured
+ * recent (7-day) sold median; fall back to the 30-day median when the pipeline
+ * could not produce an estimate (older snapshots).
  */
 export function priceNow(value: Price | null | undefined): number | null {
   if (!value) return null;
   return value.current_estimate ?? value.median ?? null;
+}
+
+/** True when ``priceNow`` is an estimate rather than the raw 30-day sold median. */
+export function isEstimate(value: Price | null | undefined): boolean {
+  if (!value || value.current_estimate == null) return false;
+  return value.estimate_basis !== 'median';
+}
+
+/** Use the sale-list trend when available, otherwise HWIndex's published trend. */
+export function priceTrend(value: Price | null | undefined): number | null | undefined {
+  return value?.recent_trend_pct ?? value?.trend_7d_pct ?? null;
+}
+
+/** Human-readable basis for the current estimate. */
+export function priceEstimateLabel(value: Price | null | undefined): string {
+  if (!value) return 'sold median';
+  if (value.estimate_basis === 'recent_sales') {
+    const window = value.recent_window_days ? `${value.recent_window_days}d` : '';
+    const n = value.recent_n != null ? ` · n=${value.recent_n}` : '';
+    return `recent ${window} sold median${n}`;
+  }
+  if (value.estimate_basis === 'recent_median') return 'recent 7d sold median';
+  if (value.estimate_basis === 'trend_adjusted') return 'trend-adjusted sold median';
+  return '30d sold median';
 }
 
 export function priceDetail(value: Price | null | undefined): string {
