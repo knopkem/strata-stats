@@ -4,9 +4,20 @@ from strata_stats.normalize import (
     model_family,
     normalize_gpu,
     parse_context,
+    parse_quant,
     parse_range,
     per_card_vram,
 )
+
+
+def test_parse_quant_recognizes_nvfp4_formats() -> None:
+    assert parse_quant("NVFP4 GPTQ") == "NVFP4"
+    assert parse_quant("NVFP4-QAD checkpoint") == "NVFP4-QAD"
+    assert parse_quant("UD-IQ4_XS v3.1") == "UD-IQ4_XS"
+
+
+def test_deepseek_gsq_rco_is_not_qwen() -> None:
+    assert model_family("DeepSeek-V4.1-Flash ISTA-DAS GSQ-RCO IQ2_XXS") == "deepseek"
 
 
 def test_gpu_count_ignores_pcie_lanes_and_cpu_counts() -> None:

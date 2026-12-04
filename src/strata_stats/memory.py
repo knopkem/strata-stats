@@ -64,6 +64,18 @@ MODEL_PROFILES: dict[tuple[str, str], ModelProfile] = {
     ("qwen3.8-flash-next", "UD-Q5_K_XL"): ModelProfile(92.0, 158.3, 158.3, 16.0),
     ("qwen3.8-flash-next", "UD-Q6_K_XL"): ModelProfile(102.0, 169.2, 169.2, 16.0),
     ("qwen3.8-flash-next", "Q8_0"): ModelProfile(120.0, 188.2, 188.2, 16.0),
+    # HuggingFace 4-bit and hybrid packs. Expert sizes are derived from the
+    # published weight layouts: 48 layers x 512 experts x 3 x 2560 x 640
+    # routed weights.
+    # NVFP4: Maximilian228/Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata
+    #   pack/experts.bin = 63.28 GiB; dense + head = 5.58 GiB.
+    ("qwen3.8-flash-next", "NVFP4"): ModelProfile(63.3, 69.0, 69.0, 16.0),
+    # NVFP4-QAD: nvidia/Qwen3.8-Flash-Next-FP4-Local and community QAD exports.
+    #   Same routed-expert geometry/bit width; checkpoint is ~96 GiB on disk.
+    ("qwen3.8-flash-next", "NVFP4-QAD"): ModelProfile(63.3, 96.0, 96.0, 16.0),
+    # IQ3KS: freriadoc/Qwen3.8-Flash-Next-Avalon-GGUF. 89 GiB main model,
+    #   with routed experts requantized from the ISTA IQ3_S layout.
+    ("qwen3.8-flash-next", "IQ3KS"): ModelProfile(50.0, 54.0, 89.7, 16.0),
 }
 
 QUANT_BITS = {
@@ -86,6 +98,9 @@ QUANT_BITS = {
     "UD-Q6_K_XL": 6.5,
     "Q8_0": 8.5,
     "UD-Q8_K_XL": 8.5,
+    "NVFP4": 4.5,
+    "NVFP4-QAD": 4.5,
+    "IQ3KS": 3.35,
 }
 
 COMMON_RAM_GB = [8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512]
@@ -254,7 +269,7 @@ def normalize_quant(value: str | None) -> str:
     if not value:
         return "unknown"
     text = value.upper().strip()
-    text = re.sub(r"^UNSLOTH\s+", "", text)
+    text = re.sub(r"^UNSLOTH[-_ ]+", "", text)
     text = re.sub(r"^GSQ[- ]RCO\s+", "", text)
     text = re.sub(r"\s*\(\s*GSQ[- ]RCO\s*\)\s*$", "", text)
     text = re.sub(r"^IQ(\d)-", r"IQ\1_", text)
@@ -411,7 +426,10 @@ def enrich_observation(
     model = observation.model
     quant = normalize_quant(observation.quant)
     quant_repaired = False
+    model_repaired = False
     model_quant = normalize_quant(parse_quant(model))
+    text_quant = normalize_quant(parse_quant(full_text))
+    text_upper = full_text.upper()
     if model_quant != "unknown" and ("UNSLOTH" in (model or "").upper() or "UD-" in model_quant):
         # Unsloth reports often shorten UD-IQ4_XS to IQ4_XS in the quant field.
         if quant != model_quant:
@@ -419,8 +437,30 @@ def enrich_observation(
             quant_repaired = True
     elif quant == "unknown":
         # LLM extraction sometimes leaves quant empty or puts it in `model`.
-        quant = model_quant if model_quant != "unknown" else normalize_quant(parse_quant(full_text))
+        quant = model_quant if model_quant != "unknown" else text_quant
         quant_repaired = quant != "unknown"
+    if text_quant.startswith("UD-") and ("UNSLOTH" in text_upper or "UD-" in text_upper):
+        # The report names the Unsloth file but the extractor kept a short alias.
+        if quant != text_quant and not quant.startswith("UD-"):
+            quant = text_quant
+            quant_repaired = True
+    if quant != "unknown" and not quant.startswith("UD-"):
+        ud_match = re.search(rf"\bUD[-_ ]?{re.escape(quant)}\b", full_text, re.I)
+        if ud_match:
+            quant = f"UD-{quant}"
+            quant_repaired = True
+    if text_quant in {"NVFP4", "NVFP4-QAD"} and quant in {"Q4_0", "Q8_0", "INT8", "K8V4", "FP16"}:
+        # KV-cache quants such as q4_0 were mistaken for the model quant.
+        quant = text_quant
+        quant_repaired = True
+    if (
+        quant == "IQ1_M"
+        and model_family(model) == "qwen3.8-flash-next"
+        and re.search(r"\bcoder\b|coder-iq1_m", full_text, re.I)
+    ):
+        # The only Qwen3.8 IQ1_M pack is the Coder edition.
+        model = "coder-qwen3.8"
+        model_repaired = True
     model_known = model_family(model) in KNOWN_MODEL_FAMILIES
     if not model_known:
         inferred_model = model_family(text)
@@ -456,7 +496,7 @@ def enrich_observation(
     }
     # Only repair missing model/quant fields; preserve the report's original
     # wording when it is already usable.
-    if not model_known and model:
+    if (not model_known or model_repaired) and model:
         update["model"] = model
     if quant_repaired:
         update["quant"] = quant

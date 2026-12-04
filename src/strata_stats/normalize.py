@@ -749,7 +749,12 @@ QUANT_RE = re.compile(
 def parse_quant(text: str | None) -> str | None:
     if not text:
         return None
-    match = QUANT_RE.search(clean_text(text))
+    clean = clean_text(text)
+    if re.search(r"\bNVFP4[-\s]?QAD\b", clean, re.I):
+        return "NVFP4-QAD"
+    if re.search(r"\bNVFP4\b", clean, re.I):
+        return "NVFP4"
+    match = QUANT_RE.search(clean)
     return match.group(1).upper() if match else None
 
 
@@ -788,6 +793,14 @@ def model_family(model: str | None) -> str:
         return "gyro-qwen3.8"
     if "coder" in low:
         return "coder-qwen3.8"
+    if "deepseek" in low:
+        return "deepseek"
+    if "ornith" in low:
+        return "ornith"
+    if "inkling" in low:
+        return "inkling"
+    if "hy4" in low:
+        return "hy4"
     if (
         "qwen3.8" in low
         or "qwen3-8" in low
@@ -801,14 +814,6 @@ def model_family(model: str | None) -> str:
         or re.fullmatch(r"(?:ud[-_ ]?)?(?:iq|q)\d.*", low)
     ):
         return "qwen3.8-flash-next"
-    if "deepseek" in low:
-        return "deepseek"
-    if "ornith" in low:
-        return "ornith"
-    if "inkling" in low:
-        return "inkling"
-    if "hy4" in low:
-        return "hy4"
     return low.split("/")[0][:40] or "unknown"
 
 

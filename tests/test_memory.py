@@ -4,6 +4,8 @@ from strata_stats.memory import (
     extract_hardware,
     model_group,
     normalize_quant,
+    profile_for,
+    quant_bits,
     ram_bucket,
     weights_source,
 )
@@ -43,6 +45,7 @@ def test_normalize_quant() -> None:
     assert normalize_quant("IQ3_S (GSQ-RCO)") == "IQ3_S"
     assert normalize_quant("GSQ-RCO IQ3_S") == "IQ3_S"
     assert normalize_quant("UD-IQ4_XS-v31") == "UD-IQ4_XS"
+    assert normalize_quant("UNSLOTH-UD-IQ4_XS") == "UD-IQ4_XS"
     assert normalize_quant("UNKNOWN") == "unknown"
 
 
@@ -114,6 +117,64 @@ def test_enrich_moves_quant_out_of_model_field() -> None:
     assert enriched.residency == "low_ram"
 
 
+def test_enrich_repairs_kv_quant_to_nvfp4_from_text() -> None:
+    observation = Observation(
+        id="issue-7",
+        source="issue",
+        source_url="https://example.test/issues/7",
+        title="NVFP4 benchmark",
+        model="qwen3.8-flash-next",
+        quant="Q4_0",
+        ram_gb=96,
+        vram_gb=16,
+        gpu_name="RTX 5060 Ti 16GB",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text="Model and quantization: NVFP4 GPTQ ... --kv q4_0",
+    )
+    assert enriched.quant == "NVFP4"
+    assert enriched.residency == "ram_resident"
+
+
+def test_enrich_upgrades_short_iq4_alias_to_unsloth_pack() -> None:
+    observation = Observation(
+        id="issue-8",
+        source="issue",
+        source_url="https://example.test/issues/8",
+        title="IQ4 benchmark",
+        model="Qwen3.8-Flash-Next",
+        quant="IQ4_XS",
+        ram_gb=64,
+        vram_gb=24,
+        gpu_name="RTX 4090 24GB",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text="GPU Q8_0 vision first; the model was Unsloth UD-IQ4_XS v3.1",
+    )
+    assert enriched.quant == "UD-IQ4_XS"
+
+
+def test_enrich_identifies_coder_iq1_m_pack() -> None:
+    observation = Observation(
+        id="issue-9",
+        source="issue",
+        source_url="https://example.test/issues/9",
+        title="Qwen3.8 IQ1_M benchmark",
+        model="Qwen3.8-Flash-Next",
+        quant="IQ1_M",
+        ram_gb=32,
+        vram_gb=8,
+        gpu_name="RX 5700 XT",
+    )
+    enriched = enrich_observation(
+        observation,
+        full_text="native pack coder-iq1_m with the GSQ-RCO IQ1_M files",
+    )
+    assert model_group(enriched.model) == "coder-qwen3.8"
+
+
 def test_enrich_replaces_non_model_text_with_inferred_family() -> None:
     observation = Observation(
         id="pr-6",
@@ -150,6 +211,18 @@ def test_enrich_infers_model_and_uses_llm_ram_fallback() -> None:
     )
     assert model_group(enriched.model) == "qwen3.8-flash-next"
     assert enriched.residency == "low_ram"
+
+
+def test_huggingface_quant_profiles_are_registered() -> None:
+    nvfp4 = profile_for("qwen3.8-flash-next", "NVFP4")
+    qad = profile_for("qwen3.8-flash-next", "NVFP4-QAD")
+    iq3ks = profile_for("qwen3.8-flash-next", "IQ3KS")
+    assert nvfp4 is not None and round(nvfp4.experts_gb, 1) == 63.3
+    assert qad is not None and round(qad.experts_gb, 1) == 63.3
+    assert iq3ks is not None and round(iq3ks.experts_gb, 1) == 50.0
+    assert quant_bits("NVFP4") == 4.5
+    assert quant_bits("NVFP4-QAD") == 4.5
+    assert quant_bits("IQ3KS") == 3.35
 
 
 def test_6800xt_64gb_iq3_s_is_ram_resident() -> None:
