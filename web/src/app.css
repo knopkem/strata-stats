@@ -187,6 +187,25 @@ button {
   gap: 10px;
 }
 
+.github-link {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  background: transparent;
+  text-decoration: none;
+  flex: 0 0 auto;
+}
+
+.github-link:hover,
+.github-link:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+
 .search {
   position: relative;
   min-width: 250px;
