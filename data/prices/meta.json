@@ -1,7 +1,7 @@
 {
  "source": "hwindex",
- "source_date": "2026-12-09",
- "fetched_at": "2026-12-09T04:28:22+00:00",
+ "source_date": "2026-12-10",
+ "fetched_at": "2026-12-10T04:28:58+00:00",
  "gpu_count": 52,
  "unmatched": [],
  "no_data": [
@@ -21,5 +21,5 @@
   "rx-6950-xt-16g",
   "rx-7600-8g"
  ],
- "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-09."
+ "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-10."
 }
