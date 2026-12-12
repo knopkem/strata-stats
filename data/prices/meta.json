@@ -1,7 +1,7 @@
 {
  "source": "hwindex",
- "source_date": "2026-12-11",
- "fetched_at": "2026-12-11T04:28:18+00:00",
+ "source_date": "2026-12-12",
+ "fetched_at": "2026-12-12T04:27:02+00:00",
  "gpu_count": 52,
  "unmatched": [],
  "no_data": [
@@ -12,14 +12,13 @@
   "rtx-4090-48g(vram-mismatch)",
   "rtx-a6000-48g"
  ],
- "recent_sales_used": 46,
+ "recent_sales_used": 47,
  "recent_sales_fallback": [
-  "quadro-p6000-24g",
   "rtx-4070-ti-super-16g",
   "rtx-6000-24g",
-  "rtx-8000-48g",
   "rx-6950-xt-16g",
-  "rx-7600-8g"
+  "rx-7600-8g",
+  "titan-rtx-24g"
  ],
- "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-11."
+ "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-12."
 }
