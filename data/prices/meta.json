@@ -1,7 +1,7 @@
 {
  "source": "hwindex",
- "source_date": "2026-12-15",
- "fetched_at": "2026-12-15T04:28:22+00:00",
+ "source_date": "2026-12-16",
+ "fetched_at": "2026-12-16T04:22:19+00:00",
  "gpu_count": 52,
  "unmatched": [],
  "no_data": [
@@ -24,5 +24,5 @@
   "rx-7900-gre-16g",
   "titan-rtx-24g"
  ],
- "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-15."
+ "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-16."
 }
