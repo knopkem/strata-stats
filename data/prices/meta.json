@@ -1,7 +1,7 @@
 {
  "source": "hwindex",
- "source_date": "2026-12-18",
- "fetched_at": "2026-12-18T04:22:06+00:00",
+ "source_date": "2026-12-19",
+ "fetched_at": "2026-12-19T04:21:50+00:00",
  "gpu_count": 52,
  "unmatched": [],
  "no_data": [
@@ -12,10 +12,11 @@
   "rtx-4090-48g(vram-mismatch)",
   "rtx-a6000-48g"
  ],
- "recent_sales_used": 44,
+ "recent_sales_used": 43,
  "recent_sales_fallback": [
   "radeon-vii-16g",
   "rtx-4070-ti-super-16g",
+  "rtx-4080-16g",
   "rtx-4080-super-16g",
   "rtx-6000-24g",
   "rx-6950-xt-16g",
@@ -23,5 +24,5 @@
   "rx-7700-xt-12g",
   "titan-rtx-24g"
  ],
- "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-18."
+ "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-19."
 }
