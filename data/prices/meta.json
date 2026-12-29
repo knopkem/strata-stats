@@ -1,7 +1,7 @@
 {
  "source": "hwindex",
- "source_date": "2026-12-28",
- "fetched_at": "2026-12-28T04:25:28+00:00",
+ "source_date": "2026-12-29",
+ "fetched_at": "2026-12-29T04:32:39+00:00",
  "gpu_count": 52,
  "unmatched": [],
  "no_data": [
@@ -12,14 +12,13 @@
   "rtx-4090-48g(vram-mismatch)",
   "rtx-a6000-48g"
  ],
- "recent_sales_used": 46,
+ "recent_sales_used": 47,
  "recent_sales_fallback": [
   "quadro-p6000-24g",
   "radeon-vii-16g",
-  "rtx-3090-ti-24g",
   "rtx-6000-24g",
   "rx-7600-xt-16g",
   "titan-rtx-24g"
  ],
- "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-28."
+ "attribution": "Quelle: HWIndex (https://hwindex.de), Stand 2026-12-29."
 }
